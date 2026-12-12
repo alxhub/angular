@@ -17,7 +17,9 @@
  */
 
 import type {AnalyzerBackend, LoadAnalyzerOptions, LoadedAnalyzer} from './src/analyzer_loader.js';
+import type {LoadCompilerOptions} from './src/compiler_loader.js';
 import type {HybridCompiler, IAnalyzer} from './src/hybrid_compiler.js';
+import type {WasmCompiler} from './src/compiler_wasm.js';
 import {run as runInternal, type RunOptions as InternalRunOptions} from './ngp.js';
 
 export {ErrorCode} from './src/error_code.js';
@@ -76,6 +78,27 @@ export type {HostDirEntry, HostFileStat, WasmHostFs} from './src/wasm_host_fs.js
 export {resolveWorkspaceConfig} from './src/workspace.js';
 export type {WorkspaceConfig} from './src/workspace.js';
 
+export {
+  WasmCompiler,
+  type CompilerHost,
+  type InlineStyleOrigin,
+  type PartialCompilerHost,
+  type StyleOrigin,
+  type StyleTransformRequest,
+  type StyleTransformResult,
+  type WasmClassResourceInfo,
+  type WasmCompiledFile,
+  type WasmCompilerInner,
+  type WasmCompilerOptions,
+  type WasmCompileResponse,
+  type WasmEmitFilter,
+  type WasmProcessError,
+  type WasmSpan,
+  type WasmStyleUrlInfo,
+  type WasmTemplateTarget,
+} from './src/compiler_wasm.js';
+export type {LoadCompilerOptions};
+
 export type {AnalyzerBackend, LoadAnalyzerOptions, LoadedAnalyzer};
 
 /**
@@ -113,4 +136,15 @@ export async function createAnalyzerWithInfo(
 ): Promise<LoadedAnalyzer> {
   const {loadAnalyzerWithInfo, toLoadAnalyzerOptions} = await import('./src/analyzer_loader.js');
   return loadAnalyzerWithInfo(toLoadAnalyzerOptions(tsconfigPathOrOptions, options));
+}
+
+/**
+ * Loads the WebAssembly-backed Rust Angular compiler (`ng-transform` + `ng-analyze` +
+ * `ng-shadow-css`) for bundlers such as Vite plugins or Angular CLI.
+ *
+ * Lazy by construction so callers that only use {@link SidecarAnalyzer} never load WASM bindings.
+ */
+export async function createCompiler(options: LoadCompilerOptions): Promise<WasmCompiler> {
+  const {loadCompiler} = await import('./src/compiler_loader.js');
+  return loadCompiler(options);
 }

@@ -7,7 +7,19 @@
  */
 
 import {decode, encode, SourceMapMappings, SourceMapSegment} from '@jridgewell/sourcemap-codec';
-import {AbstractBoundTemplate, ParseTemplateOptions} from '@angular/compiler';
+import {
+  AbsoluteSourceSpan,
+  AbstractBoundTemplate,
+  AttributeIdentifier,
+  DirectiveHostIdentifier,
+  IdentifierKind,
+  IndexedComponent,
+  LetDeclarationIdentifier,
+  ParseTemplateOptions,
+  ReferenceIdentifier,
+  TopLevelIdentifier,
+  VariableIdentifier,
+} from '@angular/compiler';
 import * as fsSync from 'node:fs';
 import {createRequire} from 'node:module';
 import * as path from 'node:path';
@@ -111,16 +123,27 @@ function ensureJasmineMacrotaskBoundary(): void {
 }
 
 /**
- * Returns true if the current test run is configured to use the NGP compiler backend.
+ * Returns true if the current test run is configured to use the NGP compiler backend
+ * (either TypeScript `ngp` or Rust `ngrsc` / `full-send`).
  */
 export function isNgpTestMode(): boolean {
   const backend = process.env['NG_COMPILER_BACKEND'];
   const useNgp = process.env['USE_NGP'];
-  const enabled = backend === 'ngp' || useNgp === '1' || useNgp === 'true';
+  const enabled = backend === 'ngp' || backend === 'ngrsc' || useNgp === '1' || useNgp === 'true';
   if (enabled) {
     ensureJasmineMacrotaskBoundary();
   }
   return enabled;
+}
+
+/**
+ * Returns true if the current test run is configured to use the Rust `ng-transform` (`full-send`)
+ * compiler backend instead of TypeScript `HybridCompiler`.
+ */
+export function isNgrscTestMode(): boolean {
+  return (
+    process.env['NG_COMPILER_BACKEND'] === 'ngrsc' || process.env['NGP_RUST_TRANSFORM'] === '1'
+  );
 }
 
 if (isNgpTestMode()) {
@@ -174,6 +197,369 @@ export function resolveNgpWasmBinding(): string {
   throw new Error(
     `Could not find ng_analyze_wasm.js in runfiles. Checked runfilesDir=${runfilesDir}, cwd=${process.cwd()}`,
   );
+}
+
+/**
+ * Resolves the `ng_transform_wasm.js` glue script from Bazel runfiles or workspace output.
+ */
+export function resolveNgTransformWasmBinding(): string {
+  if (process.env['NG_TRANSFORM_WASM_BINDING']) {
+    return process.env['NG_TRANSFORM_WASM_BINDING'];
+  }
+  const suffix = 'packages/compiler-cli/preprocessor/crates/ng-transform/ng_transform_wasm/ng_transform_wasm.js';
+  const runfilesDir = process.env['JS_BINARY__RUNFILES'] || process.env['RUNFILES_DIR'];
+  if (runfilesDir) {
+    const candidates = [
+      path.join(runfilesDir, '_main', suffix),
+      path.join(runfilesDir, 'angular', suffix),
+      path.join(runfilesDir, suffix),
+    ];
+    for (const c of candidates) {
+      if (fsSync.existsSync(c)) {
+        return c;
+      }
+    }
+  }
+  const relativeCandidates = [
+    path.resolve(process.cwd(), '../..', suffix),
+    path.resolve(process.cwd(), 'dist/bin', suffix),
+  ];
+  for (const c of relativeCandidates) {
+    if (fsSync.existsSync(c)) {
+      return c;
+    }
+  }
+  throw new Error(
+    `Could not find ng_transform_wasm.js in runfiles. Checked runfilesDir=${runfilesDir}, cwd=${process.cwd()}`,
+  );
+}
+
+interface NgrscWasmEmitFilter {
+  emitAll: boolean;
+  emitted: string[];
+  needsEmit: string[];
+}
+
+interface NgrscWasmCompileResponse {
+  optionDiagnostics: NgDiagnostic[];
+  diagnosticsMap: Record<string, NgDiagnostic[]>;
+  files: Array<{
+    filePath: string;
+    code: string;
+    sourceMapJson?: string;
+    tcbCode?: string;
+    templateTargets?: Array<{
+      typeCheckId: string;
+      className: string;
+      templateUrlResolvedPath?: string;
+      templateUrlSpan?: {start: number; end: number};
+      template?: string;
+      hasInlineTemplateContentSpan: boolean;
+      templateSpan?: {start: number; end: number};
+    }>;
+    classes?: Array<{
+      className: string;
+      decoratedSpan: {start: number; end: number};
+      templateUrlResolvedPath?: string;
+      styleUrls: Array<{
+        resolvedPath: string;
+        stringLiteralSpan?: {start: number; end: number};
+      }>;
+    }>;
+  }>;
+  processErrors?: Array<{filePath: string; message: string}>;
+  emitFilter?: NgrscWasmEmitFilter;
+}
+
+interface WasmCompilerSessionInstance {
+  update_file_content(updatesJson: string): string;
+  invalidate_files(updatesJson: string): string;
+  compile(): string;
+  record_successful_emit(emittedFilesJson: string): void;
+  emit_hmr_update_module(filePath: string, className: string): string | undefined;
+  get_indexed_components(): string;
+  free(): void;
+}
+
+type WasmCompilerSessionConstructor = new (
+  requestJson: string,
+  hostFs?: WasmHostFs | null,
+) => WasmCompilerSessionInstance;
+
+interface NgrscWasmSourceSpan {
+  start: number;
+  end: number;
+}
+
+interface NgrscWasmAttributeIdentifier {
+  name: string;
+  span: NgrscWasmSourceSpan;
+}
+
+interface NgrscWasmDirectiveReference {
+  node: ClassEntity;
+  selector: string | null;
+}
+
+interface NgrscWasmDirectiveHostIdentifier {
+  kind: 'element' | 'template';
+  name: string;
+  span: NgrscWasmSourceSpan;
+  attributes: NgrscWasmAttributeIdentifier[];
+  usedDirectives: NgrscWasmDirectiveReference[];
+}
+
+interface NgrscWasmReferenceIdentifier {
+  kind: 'reference';
+  name: string;
+  span: NgrscWasmSourceSpan;
+  target: {
+    node: NgrscWasmDirectiveHostIdentifier;
+    directive: ClassEntity | null;
+  } | null;
+}
+
+interface NgrscWasmVariableIdentifier {
+  kind: 'variable';
+  name: string;
+  span: NgrscWasmSourceSpan;
+}
+
+interface NgrscWasmLetDeclarationIdentifier {
+  kind: 'letDeclaration';
+  name: string;
+  span: NgrscWasmSourceSpan;
+}
+
+type NgrscWasmExpressionTarget =
+  | NgrscWasmReferenceIdentifier
+  | NgrscWasmVariableIdentifier
+  | NgrscWasmLetDeclarationIdentifier;
+
+type NgrscWasmTopLevelIdentifier =
+  | {
+      kind: 'property';
+      name: string;
+      span: NgrscWasmSourceSpan;
+      target: NgrscWasmExpressionTarget | null;
+    }
+  | NgrscWasmDirectiveHostIdentifier
+  | NgrscWasmReferenceIdentifier
+  | NgrscWasmVariableIdentifier
+  | NgrscWasmLetDeclarationIdentifier
+  | {
+      kind: 'input' | 'output' | 'pipe';
+      name: string;
+      span: NgrscWasmSourceSpan;
+      target: {node: ClassEntity} | null;
+    };
+
+interface NgrscWasmUrlMetadata {
+  url: string;
+  span: NgrscWasmSourceSpan;
+  resolvedPath?: string;
+}
+
+interface NgrscWasmIoMetadata {
+  directiveProperty: string;
+  bindingName: string;
+}
+
+interface NgrscWasmIndexedComponent {
+  name: string;
+  selector: string | null;
+  fileUrl: string;
+  template: {
+    identifiers: NgrscWasmTopLevelIdentifier[];
+    fileUrl: string;
+  };
+  errors: string[];
+  templateUrl?: NgrscWasmUrlMetadata;
+  styleUrls: NgrscWasmUrlMetadata[];
+  inputs: NgrscWasmIoMetadata[];
+  outputs: NgrscWasmIoMetadata[];
+}
+
+function toAbsoluteSpan(span: NgrscWasmSourceSpan): AbsoluteSourceSpan {
+  return new AbsoluteSourceSpan(span.start, span.end);
+}
+
+function reconstructDirectiveHost(
+  host: NgrscWasmDirectiveHostIdentifier,
+): DirectiveHostIdentifier<ClassEntity> {
+  const attributes = new Set<AttributeIdentifier>(
+    host.attributes.map((attr) => ({
+      name: attr.name,
+      span: toAbsoluteSpan(attr.span),
+      kind: IdentifierKind.Attribute,
+    })),
+  );
+  const usedDirectives = new Set(
+    host.usedDirectives.map((dir) => ({
+      node: dir.node,
+      selector: dir.selector as string,
+    })),
+  );
+  if (host.kind === 'element') {
+    return {
+      name: host.name,
+      span: toAbsoluteSpan(host.span),
+      kind: IdentifierKind.Element,
+      attributes,
+      usedDirectives,
+    };
+  }
+  return {
+    name: host.name,
+    span: toAbsoluteSpan(host.span),
+    kind: IdentifierKind.Template,
+    attributes,
+    usedDirectives,
+  };
+}
+
+function reconstructExpressionTarget(
+  target: NgrscWasmExpressionTarget,
+): ReferenceIdentifier<ClassEntity> | VariableIdentifier | LetDeclarationIdentifier {
+  switch (target.kind) {
+    case 'reference':
+      return {
+        name: target.name,
+        span: toAbsoluteSpan(target.span),
+        kind: IdentifierKind.Reference,
+        target: target.target
+          ? {
+              node: reconstructDirectiveHost(target.target.node),
+              directive: target.target.directive,
+            }
+          : null,
+      };
+    case 'variable':
+      return {
+        name: target.name,
+        span: toAbsoluteSpan(target.span),
+        kind: IdentifierKind.Variable,
+      };
+    case 'letDeclaration':
+      return {
+        name: target.name,
+        span: toAbsoluteSpan(target.span),
+        kind: IdentifierKind.LetDeclaration,
+      };
+  }
+}
+
+function reconstructTopLevelIdentifier(
+  id: NgrscWasmTopLevelIdentifier,
+): TopLevelIdentifier<ClassEntity> {
+  switch (id.kind) {
+    case 'property':
+      return {
+        name: id.name,
+        span: toAbsoluteSpan(id.span),
+        kind: IdentifierKind.Property,
+        target: id.target ? reconstructExpressionTarget(id.target) : null,
+      };
+    case 'element':
+    case 'template':
+      return reconstructDirectiveHost(id);
+    case 'reference':
+    case 'variable':
+    case 'letDeclaration':
+      return reconstructExpressionTarget(id);
+    case 'input':
+      return {
+        name: id.name,
+        span: toAbsoluteSpan(id.span),
+        kind: IdentifierKind.Input,
+        target: id.target ? {node: id.target.node} : null,
+      };
+    case 'output':
+      return {
+        name: id.name,
+        span: toAbsoluteSpan(id.span),
+        kind: IdentifierKind.Output,
+        target: id.target ? {node: id.target.node} : null,
+      };
+    case 'pipe':
+      return {
+        name: id.name,
+        span: toAbsoluteSpan(id.span),
+        kind: IdentifierKind.Pipe,
+        target: id.target ? {node: id.target.node} : null,
+      };
+  }
+}
+
+function reconstructIndexedComponents(
+  raw: NgrscWasmIndexedComponent[],
+): Map<string, IndexedComponent<ClassEntity>> {
+  const out = new Map<string, IndexedComponent<ClassEntity>>();
+  for (const comp of raw) {
+    const key = out.has(comp.name) ? `${comp.fileUrl}#${comp.name}` : comp.name;
+    out.set(key, {
+      name: comp.name,
+      selector: comp.selector,
+      fileUrl: comp.fileUrl,
+      template: {
+        identifiers: new Set(comp.template.identifiers.map(reconstructTopLevelIdentifier)),
+        fileUrl: comp.template.fileUrl,
+      },
+      errors: comp.errors.map((msg) => new Error(msg)),
+      ...(comp.templateUrl !== undefined ? {templateUrl: comp.templateUrl} : {}),
+      styleUrls: comp.styleUrls,
+      inputs: comp.inputs,
+      outputs: comp.outputs,
+    } as IndexedComponent<ClassEntity>);
+  }
+  return out;
+}
+
+let cachedNgTransformWasmMod: {
+  compile_project_sync(requestJson: string, hostFs?: WasmHostFs | null): string;
+  get_indexed_components_sync(requestJson: string, hostFs?: WasmHostFs | null): string;
+  emit_hmr_update_module_sync(
+    requestJson: string,
+    filePath: string,
+    className: string,
+    hostFs?: WasmHostFs | null,
+  ): string | undefined;
+  WasmCompilerSession?: WasmCompilerSessionConstructor;
+} | null = null;
+
+function loadNgTransformWasm() {
+  if (cachedNgTransformWasmMod !== null) {
+    return cachedNgTransformWasmMod;
+  }
+  const bindingPath = resolveNgTransformWasmBinding();
+  const mod = requireFromHere(bindingPath) as {
+    compile_project_sync?: (requestJson: string, hostFs?: WasmHostFs | null) => string;
+    get_indexed_components_sync?: (requestJson: string, hostFs?: WasmHostFs | null) => string;
+    emit_hmr_update_module_sync?: (
+      requestJson: string,
+      filePath: string,
+      className: string,
+      hostFs?: WasmHostFs | null,
+    ) => string | undefined;
+    WasmCompilerSession?: WasmCompilerSessionConstructor;
+  };
+  if (typeof mod?.compile_project_sync !== 'function') {
+    throw new Error(`'${bindingPath}' does not export 'compile_project_sync'`);
+  }
+  if (typeof mod?.get_indexed_components_sync !== 'function') {
+    throw new Error(`'${bindingPath}' does not export 'get_indexed_components_sync'`);
+  }
+  if (typeof mod?.emit_hmr_update_module_sync !== 'function') {
+    throw new Error(`'${bindingPath}' does not export 'emit_hmr_update_module_sync'`);
+  }
+  cachedNgTransformWasmMod = {
+    compile_project_sync: mod.compile_project_sync,
+    get_indexed_components_sync: mod.get_indexed_components_sync,
+    emit_hmr_update_module_sync: mod.emit_hmr_update_module_sync,
+    WasmCompilerSession:
+      typeof mod.WasmCompilerSession === 'function' ? mod.WasmCompilerSession : undefined,
+  };
+  return cachedNgTransformWasmMod;
 }
 
 const requireFromHere = createRequire(import.meta.url);
@@ -351,7 +737,8 @@ export interface NgpCompilationResult {
 }
 
 /** The NGP compilation a session carries from one build to the next. */
-interface NgpSessionState {
+interface TsNgpSessionState {
+  readonly kind: 'ngp';
   /** The configuration the compilation was created for; any other configuration starts afresh. */
   readonly key: string;
   readonly analyzer: WasmAnalyzer;
@@ -360,6 +747,17 @@ interface NgpSessionState {
   tsconfigContent: string | undefined;
   oldProgram: ts.Program | undefined;
 }
+
+/** The Rust `ng-transform` compilation a session carries from one build to the next. */
+interface NgrscSessionState {
+  readonly kind: 'ngrsc';
+  readonly key: string;
+  readonly wasmSession: WasmCompilerSessionInstance;
+  tsconfigContent: string | undefined;
+  oldProgram: ts.Program | undefined;
+}
+
+type NgpSessionState = TsNgpSessionState | NgrscSessionState;
 
 /**
  * Carries an NGP compilation from one build to the next while a test compiles the same program
@@ -397,9 +795,13 @@ export class NgpCompilationSession {
     return changed;
   }
 
-  /** Releases the analyzer. The next build through this session starts afresh. */
+  /** Releases the analyzer or WASM compiler session. The next build starts afresh. */
   dispose(): void {
-    this.state?.analyzer.close();
+    if (this.state?.kind === 'ngp') {
+      this.state.analyzer.close();
+    } else if (this.state?.kind === 'ngrsc') {
+      this.state.wasmSession.free();
+    }
     this.state = null;
     this.sourceFiles.clear();
   }
@@ -408,7 +810,7 @@ export class NgpCompilationSession {
 /** Tells the compilation a session continues what the host changed since the previous build. */
 function relayHostChanges(
   fs: FileSystem,
-  state: NgpSessionState,
+  state: TsNgpSessionState,
   changedFiles: ReadonlyMap<AbsoluteFsPath, boolean>,
   posixTsconfigPath: string,
   virtualFiles: Readonly<Record<string, string>>,
@@ -441,6 +843,36 @@ function relayHostChanges(
   runNgpSync(state.compiler.invalidateFiles(invalidations), state.analyzer);
 }
 
+/** Tells a persistent Rust `WasmCompilerSession` what the host changed since the previous build. */
+function relayNgrscHostChanges(
+  fs: FileSystem,
+  state: NgrscSessionState,
+  changedFiles: ReadonlyMap<AbsoluteFsPath, boolean>,
+  posixTsconfigPath: string,
+  virtualFiles: Readonly<Record<string, string>>,
+): void {
+  const tsconfigContent = virtualFiles[posixTsconfigPath];
+  if (tsconfigContent !== undefined && tsconfigContent !== state.tsconfigContent) {
+    state.wasmSession.update_file_content(
+      JSON.stringify([{filePath: posixTsconfigPath, content: tsconfigContent}]),
+    );
+    state.tsconfigContent = tsconfigContent;
+  }
+  const invalidations: Array<{filePath: string; updateType: 'Created' | 'Deleted' | 'Changed'}> =
+    [];
+  for (const [fsPath, created] of changedFiles) {
+    const filePath = toPosixPath(fsPath);
+    if (tsconfigContent !== undefined && filePath === posixTsconfigPath) {
+      continue;
+    }
+    const updateType = !fs.exists(fsPath) ? 'Deleted' : created ? 'Created' : 'Changed';
+    invalidations.push({filePath, updateType});
+  }
+  if (invalidations.length > 0) {
+    state.wasmSession.invalidate_files(JSON.stringify(invalidations));
+  }
+}
+
 /**
  * Runs a full synchronous compilation and diagnostic pass using NGP (`HybridCompiler` + WASM
  * `ng-analyze` + TypeScript over `.ng.ts` and `.ngtypecheck.ts`), mapping all diagnostics back
@@ -460,6 +892,7 @@ export function performNgpCompilationSync(params: {
   tcbConfigOverride?: Partial<NgpTypeCheckingConfig>;
   templateDiagnosticsOnly?: boolean;
   session?: NgpCompilationSession;
+  includeClassMetadata?: boolean;
 }): NgpCompilationResult {
   const {
     fs,
@@ -475,12 +908,14 @@ export function performNgpCompilationSync(params: {
     tcbConfigOverride,
     templateDiagnosticsOnly = false,
     session,
+    includeClassMetadata = false,
   } = params;
 
   const posixTsconfigPath = toPosixPath(tsconfigPath);
   const posixBasePath = toPosixPath(basePath);
   const hostFs = createMockFileSystemHostFs(fs);
-  const wasmBinding = resolveNgpWasmBinding();
+  const useNgrsc = isNgrscTestMode();
+  const wasmBinding = useNgrsc ? '' : resolveNgpWasmBinding();
 
   const rawOpts = options as Record<string, unknown>;
   const isCore =
@@ -576,7 +1011,11 @@ export function performNgpCompilationSync(params: {
     complianceMode,
     templateDiagnosticsOnly,
   });
-  const reused = session?.state?.key === sessionKey ? session.state : null;
+  const expectedSessionKind = useNgrsc ? 'ngrsc' : 'ngp';
+  const reused =
+    session?.state?.key === sessionKey && session.state.kind === expectedSessionKind
+      ? session.state
+      : null;
   if (session !== undefined && reused === null) {
     // A different configuration means a different compilation, so nothing carries over: every
     // file is new to the compilation that starts here.
@@ -584,10 +1023,251 @@ export function performNgpCompilationSync(params: {
     session.takeChangedFiles();
   }
 
-  let analyzer: WasmAnalyzer;
+  let analyzer: WasmAnalyzer | undefined;
   let compiler: HybridCompiler | undefined;
   let compilerInitError: Error | undefined;
-  if (reused !== null) {
+  let ngrscDiagnosticsMap: Map<string, NgDiagnostic[]> | undefined;
+  let ngrscOptionDiagnostics: NgDiagnostic[] | undefined;
+
+  // Map of original AbsoluteFsPath -> preprocessed .ng.ts content
+  const preprocessedTsMap = new Map<AbsoluteFsPath, string>();
+  // Map of original AbsoluteFsPath -> source map from the original `.ts` to the preprocessed
+  // `.ng.ts` content. Only populated when source maps are requested, since it's used to compose
+  // the TS-emitted map (which targets the preprocessed text) back onto the original source.
+  const preprocessedSourceMaps = new Map<AbsoluteFsPath, RawSourceMap>();
+  const wantsSourceMaps = Boolean(options.sourceMap || options.inlineSourceMap);
+  // Map of virtual .ngtypecheck.ts AbsoluteFsPath -> TCB content
+  const tcbFileMap = new Map<AbsoluteFsPath, {code: string; originFsPath: AbsoluteFsPath}>();
+  // Map of typeCheckId -> where that component's template diagnostics are reported. Only set for
+  // templates whose spans are not offsets into the component file.
+  const templateTargetByTypeCheckId = new Map<string, TemplateDiagnosticTarget>();
+  const processorThrownErrors: Array<{fsFilePath: AbsoluteFsPath; message: string}> = [];
+
+  if (useNgrsc) {
+    const classMetaByPosixPath = new Map<
+      string,
+      {
+        classes: Array<{
+          className: string;
+          decoratedSpan: {start: number; end: number};
+          component?: {
+            templateUrl?: {resolvedPath: string};
+            styleUrls?: Array<{resolvedPath: string; stringLiteralSpan?: {start: number; end: number}}>;
+          };
+        }>;
+      }
+    >();
+    const wasmMod = loadNgTransformWasm();
+    const safeRawOptions = JSON.parse(
+      JSON.stringify(rawOpts, (_k, v) => (typeof v === 'function' ? undefined : v)),
+    ) as Record<string, unknown>;
+    const requestPayload = {
+      tsconfigPath: posixTsconfigPath,
+      analyzerOptions: {
+        tsconfigPath: posixTsconfigPath,
+        optimize,
+        virtualFiles,
+        nodeModulesPathOverride: toPosixPath(fs.resolve('/node_modules')),
+        workspaceName: analyzerWorkspaceName,
+        rootDirs: analyzerRootDirs,
+        enableHmr: Boolean(rawOpts['_enableHmr']),
+        usePoisonedData: tcbConfig.usePoisonedData,
+        useHostForImportGeneration,
+        angularCoreCompilation:
+          typeof rawOpts['_isAngularCoreCompilation'] === 'boolean'
+            ? rawOpts['_isAngularCoreCompilation']
+            : undefined,
+      },
+      optimize,
+      compilationMode,
+      rootDir: options.rootDir
+        ? toPosixPath(fs.resolve(basePath, options.rootDir))
+        : options.rootDirs
+          ? undefined
+          : posixBasePath,
+      rootDirs,
+      wantsSourceMaps,
+      emitDeclarationOnly,
+      includeClassMetadata,
+      rawOptions: safeRawOptions,
+      transformOptions: {
+        legacyOptionalChaining: Boolean(rawOpts['legacyOptionalChaining']),
+        isClosureCompilerEnabled,
+        externalRuntimeStyles: Boolean(rawOpts['externalRuntimeStyles']),
+        onlyExplicitDeferDependencyImports: Boolean(rawOpts['onlyExplicitDeferDependencyImports']),
+        enableTemplateSourceLocations: Boolean(rawOpts['enableTemplateSourceLocations']),
+        onlyPublishPublicTypingsForNgModules: Boolean(
+          rawOpts['onlyPublishPublicTypingsForNgModules'],
+        ),
+        forbidOrphanComponents: Boolean(rawOpts['forbidOrphanComponents']),
+        supportJitMode: rawOpts['supportJitMode'] as boolean | undefined,
+        preserveWhitespaces: options.preserveWhitespaces,
+        supportTestBed: rawOpts['supportTestBed'] as boolean | undefined,
+        enableI18nLegacyMessageIdFormat: options.enableI18nLegacyMessageIdFormat,
+        i18nUseExternalIds: options.i18nUseExternalIds,
+        i18nNormalizeLineEndingsInICUs: options.i18nNormalizeLineEndingsInICUs,
+        i18nPreserveWhitespaceForLegacyExtraction:
+          options.i18nPreserveWhitespaceForLegacyExtraction,
+        enableHmr: Boolean(rawOpts['_enableHmr']),
+        complianceMode,
+      },
+      tcbConfigOverride,
+    };
+
+    let ngrscEmitFilter: NgrscWasmEmitFilter | undefined;
+    let activeWasmSession: WasmCompilerSessionInstance | undefined;
+
+    if (session !== undefined && wasmMod.WasmCompilerSession !== undefined) {
+      try {
+        if (reused !== null && reused.kind === 'ngrsc') {
+          activeWasmSession = reused.wasmSession;
+          relayNgrscHostChanges(
+            fs,
+            reused,
+            session.takeChangedFiles(),
+            posixTsconfigPath,
+            virtualFiles,
+          );
+        } else {
+          activeWasmSession = new wasmMod.WasmCompilerSession(
+            JSON.stringify(requestPayload),
+            hostFs,
+          );
+          session.state = {
+            kind: 'ngrsc',
+            key: sessionKey,
+            wasmSession: activeWasmSession,
+            tsconfigContent: virtualFiles[posixTsconfigPath],
+            oldProgram: undefined,
+          };
+        }
+      } catch (e) {
+        compilerInitError = e instanceof Error ? e : new Error(String(e));
+      }
+    }
+
+    if (rootNames.length > 0 && compilerInitError === undefined) {
+      try {
+        const respJson =
+          activeWasmSession !== undefined
+            ? activeWasmSession.compile()
+            : wasmMod.compile_project_sync(JSON.stringify(requestPayload), hostFs);
+        const resp = JSON.parse(respJson) as NgrscWasmCompileResponse;
+        ngrscOptionDiagnostics = resp.optionDiagnostics ?? [];
+        ngrscDiagnosticsMap = new Map(Object.entries(resp.diagnosticsMap ?? {}));
+        ngrscEmitFilter = resp.emitFilter;
+        for (const err of resp.processErrors ?? []) {
+          processorThrownErrors.push({
+            fsFilePath: fromPosixPath(fs, err.filePath),
+            message: err.message,
+          });
+        }
+        for (const file of resp.files ?? []) {
+          const fsFilePath = fromPosixPath(fs, file.filePath);
+          if (!fs.exists(fsFilePath)) {
+            continue;
+          }
+          preprocessedTsMap.set(fsFilePath, file.code);
+          if (wantsSourceMaps && file.sourceMapJson) {
+            preprocessedSourceMaps.set(fsFilePath, JSON.parse(file.sourceMapJson) as RawSourceMap);
+          }
+          if (file.tcbCode && !options.emitDeclarationOnly) {
+            const tcbFsPath = fs.resolve(fsFilePath.replace(/\.ts$/, '.ngtypecheck.ts'));
+            tcbFileMap.set(tcbFsPath, {code: file.tcbCode, originFsPath: fsFilePath});
+          }
+          for (const target of file.templateTargets ?? []) {
+            if (target.templateUrlResolvedPath) {
+              templateTargetByTypeCheckId.set(target.typeCheckId, {
+                fsPath: fromPosixPath(fs, target.templateUrlResolvedPath),
+                className: target.className,
+                declarationSpan: target.templateUrlSpan,
+              });
+            } else if (!target.hasInlineTemplateContentSpan && target.template != null) {
+              templateTargetByTypeCheckId.set(target.typeCheckId, {
+                sourceFile: ts.createSourceFile(
+                  `${fsFilePath} (${target.className} template)`,
+                  target.template,
+                  ts.ScriptTarget.Latest,
+                  /* setParentNodes */ false,
+                  ts.ScriptKind.JSX,
+                ),
+                className: target.className,
+                declarationSpan: target.templateSpan,
+              });
+            }
+          }
+          if (includeClassMetadata && file.classes) {
+            classMetaByPosixPath.set(file.filePath, {
+              classes: file.classes.map((cls) => ({
+                className: cls.className,
+                decoratedSpan: cls.decoratedSpan,
+                component:
+                  cls.templateUrlResolvedPath || cls.styleUrls.length > 0
+                    ? {
+                        templateUrl: cls.templateUrlResolvedPath
+                          ? {resolvedPath: cls.templateUrlResolvedPath}
+                          : undefined,
+                        styleUrls: cls.styleUrls,
+                      }
+                    : undefined,
+              })),
+            });
+          }
+        }
+      } catch (e) {
+        compilerInitError = e instanceof Error ? e : new Error(String(e));
+      }
+    } else if (rootNames.length === 0) {
+      ngrscOptionDiagnostics = optionDiagnostics;
+      ngrscDiagnosticsMap = new Map();
+    }
+
+    const ngrscShim = {
+      optionDiagnostics: ngrscOptionDiagnostics ?? [],
+      diagnosticsMap: ngrscDiagnosticsMap ?? new Map<string, NgDiagnostic[]>(),
+      analyzer: {
+        close() {},
+        async getMetadataForFile(posixPath: string) {
+          return classMetaByPosixPath.get(posixPath) ?? null;
+        },
+      },
+      async emitHmrUpdateModule(filePath: string, className: string): Promise<string | null> {
+        const result =
+          activeWasmSession !== undefined
+            ? activeWasmSession.emit_hmr_update_module(filePath, className)
+            : wasmMod.emit_hmr_update_module_sync(
+                JSON.stringify(requestPayload),
+                filePath,
+                className,
+                hostFs,
+              );
+        return result ?? null;
+      },
+      async getIndexedComponents(): Promise<Map<string, IndexedComponent<ClassEntity>>> {
+        if (rootNames.length === 0) {
+          return new Map();
+        }
+        const respJson =
+          activeWasmSession !== undefined
+            ? activeWasmSession.get_indexed_components()
+            : wasmMod.get_indexed_components_sync(JSON.stringify(requestPayload), hostFs);
+        const components = JSON.parse(respJson) as NgrscWasmIndexedComponent[];
+        return reconstructIndexedComponents(components);
+      },
+      createEmitFilter: () => {
+        if (ngrscEmitFilter === undefined || ngrscEmitFilter.emitAll) {
+          return () => true;
+        }
+        const emittedSet = new Set(ngrscEmitFilter.emitted);
+        const needsEmitSet = new Set(ngrscEmitFilter.needsEmit);
+        return (filePath: string) => !emittedSet.has(filePath) || needsEmitSet.has(filePath);
+      },
+      recordSuccessfulEmit(emittedFiles: Iterable<string>) {
+        activeWasmSession?.record_successful_emit(JSON.stringify(Array.from(emittedFiles)));
+      },
+    };
+    compiler = ngrscShim as unknown as HybridCompiler;
+  } else if (reused !== null && reused.kind === 'ngp') {
     ({analyzer, compiler} = reused);
     relayHostChanges(fs, reused, session!.takeChangedFiles(), posixTsconfigPath, virtualFiles);
   } else {
@@ -647,6 +1327,7 @@ export function performNgpCompilationSync(params: {
     }
     if (session !== undefined && compiler !== undefined) {
       session.state = {
+        kind: 'ngp',
         key: sessionKey,
         analyzer,
         compiler,
@@ -656,21 +1337,7 @@ export function performNgpCompilationSync(params: {
     }
   }
 
-  // Map of original AbsoluteFsPath -> preprocessed .ng.ts content
-  const preprocessedTsMap = new Map<AbsoluteFsPath, string>();
-  // Map of original AbsoluteFsPath -> source map from the original `.ts` to the preprocessed
-  // `.ng.ts` content. Only populated when source maps are requested, since it's used to compose
-  // the TS-emitted map (which targets the preprocessed text) back onto the original source.
-  const preprocessedSourceMaps = new Map<AbsoluteFsPath, RawSourceMap>();
-  const wantsSourceMaps = Boolean(options.sourceMap || options.inlineSourceMap);
-  // Map of virtual .ngtypecheck.ts AbsoluteFsPath -> TCB content
-  const tcbFileMap = new Map<AbsoluteFsPath, {code: string; originFsPath: AbsoluteFsPath}>();
-  // Map of typeCheckId -> where that component's template diagnostics are reported. Only set for
-  // templates whose spans are not offsets into the component file.
-  const templateTargetByTypeCheckId = new Map<string, TemplateDiagnosticTarget>();
-  const processorThrownErrors: Array<{fsFilePath: AbsoluteFsPath; message: string}> = [];
-
-  if (compiler !== undefined && rootNames.length > 0) {
+  if (!useNgrsc && compiler !== undefined && analyzer !== undefined && rootNames.length > 0) {
     const processedFiles = runNgpSync(
       compiler.compile({
         readFile: (posixFilePath: string) => {
@@ -1094,7 +1761,11 @@ export function performNgpCompilationSync(params: {
     compiler?.recordSuccessfulEmit(emittedSources);
   }
 
-  if (closeAnalyzer && session?.state?.analyzer !== analyzer) {
+  if (
+    closeAnalyzer &&
+    analyzer !== undefined &&
+    (session?.state?.kind !== 'ngp' || session.state.analyzer !== analyzer)
+  ) {
     analyzer.close();
   }
 
@@ -1725,6 +2396,7 @@ export function createNgpTestCompiler(
       emit: false,
       closeAnalyzer: false,
       templateDiagnosticsOnly: true,
+      includeClassMetadata: true,
     });
     try {
       for (const rootName of inputFiles) {

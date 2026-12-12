@@ -1,0 +1,13 @@
+[package]
+name = "ng-typecheck"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+indexmap = "2"
+ng-template-parser = { path = "../ng-template-parser" }
+
+[dev-dependencies]
+# ngp's type check block emission (the inline type constructors of `type_constructor_spec`).
+ng-transform = { path = "../ng-transform" }
+regex = "1"

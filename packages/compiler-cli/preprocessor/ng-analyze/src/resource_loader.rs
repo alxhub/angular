@@ -63,10 +63,13 @@ impl<'a, Fs: ResourceResolverFs> ResourceResolver<'a, Fs> {
         })
     }
 
-    /// Resolve a rooted path (starting with `/`) using the configured `rootDirs`.
+    /// Resolve a rooted path (starting with `/`) using the configured `rootDirs`, tried in
+    /// declared order.
     /// Lenient: returns a candidate path even if the file does not exist.
     pub fn resolve_rooted(&self, resource_path: &str) -> Result<PathBuf, String> {
-        let relative_segment = resource_path.strip_prefix('/').unwrap_or(resource_path);
+        // ngtsc's `getRootedCandidateLocations` joins `'.' + url` onto each root, and `join`
+        // normalizes the separators: a google3 `//pkg/file.html` url is as rooted as `/pkg/...`.
+        let relative_segment = resource_path.trim_start_matches('/');
 
         let root_dirs = self.fs.root_dirs();
         if root_dirs.is_empty() {

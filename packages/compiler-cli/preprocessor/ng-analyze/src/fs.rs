@@ -182,6 +182,9 @@ pub struct OverlayFileSystem {
     has_virtual_files: Arc<AtomicBool>,
     /// Configured rootDirs for virtual merging
     root_dirs: Arc<RwLock<Vec<PathBuf>>>,
+    /// The same root directories in the order the tsconfig declares them, the order ngtsc's
+    /// resource loader tries them in (`getRootedCandidateLocations`).
+    declared_root_dirs: Arc<RwLock<Vec<PathBuf>>>,
     /// Cached current working directory to avoid repeated OS syscalls during hot lookups
     cwd: Arc<PathBuf>,
     pub preserve_symlinks: Arc<AtomicBool>,
@@ -201,6 +204,7 @@ impl Clone for OverlayFileSystem {
             virtual_files: Arc::clone(&self.virtual_files),
             has_virtual_files: Arc::clone(&self.has_virtual_files),
             root_dirs: Arc::clone(&self.root_dirs),
+            declared_root_dirs: Arc::clone(&self.declared_root_dirs),
             cwd: Arc::clone(&self.cwd),
             preserve_symlinks: Arc::clone(&self.preserve_symlinks),
             allowed_sources: self.allowed_sources.clone(),
@@ -297,6 +301,11 @@ pub fn normalize_path_structural<'a>(path: &'a Path) -> std::borrow::Cow<'a, Pat
 
 impl OverlayFileSystem {
     /// Create a new overlay filesystem.
+    /// Create a new overlay filesystem.
+    pub fn new() -> Self {
+        Self::new_with_overlay()
+    }
+
     pub fn new_with_overlay() -> Self {
         Self::new_with_allowed_sources(None)
     }
@@ -320,6 +329,7 @@ impl OverlayFileSystem {
             virtual_files: Arc::new(RwLock::new(HashMap::new())),
             has_virtual_files: Arc::new(AtomicBool::new(false)),
             root_dirs: Arc::new(RwLock::new(Vec::new())),
+            declared_root_dirs: Arc::new(RwLock::new(Vec::new())),
             cwd: Arc::new(cwd),
             preserve_symlinks: Arc::new(AtomicBool::new(false)),
             allowed_sources: allowed,
@@ -341,6 +351,7 @@ impl OverlayFileSystem {
             .map(|p| normalize_path(&p).into_owned())
             .filter(|p| seen.insert(p.clone()))
             .collect();
+        *self.declared_root_dirs.write().unwrap() = normalized.clone();
         // Sort by path length in descending order (longest first) for robust prefix matching;
         // `sort_by_key` is stable so equal-length entries preserve `tsconfig.json` priority.
         // https://github.com/angular/angular/blob/b53fa3c/packages/compiler-cli/src/ngtsc/file_system/src/logical.ts#L70
@@ -658,8 +669,9 @@ impl OverlayFileSystem {
 }
 
 impl crate::resource_loader::ResourceResolverFs for OverlayFileSystem {
+    /// In declared order: resources are looked up in each root directory in turn.
     fn root_dirs(&self) -> Vec<PathBuf> {
-        self.root_dirs.read().unwrap().clone()
+        self.declared_root_dirs.read().unwrap().clone()
     }
 
     fn resolve_root_dirs_backing_path(&self, path: &Path) -> Option<PathBuf> {
@@ -675,6 +687,12 @@ impl crate::resource_loader::ResourceResolverFs for OverlayFileSystem {
     }
 }
 
+impl Default for OverlayFileSystem {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl FileSystem for OverlayFileSystem {
     fn new() -> Self {
         // Default constructor for the trait - creates empty overlay
@@ -683,6 +701,7 @@ impl FileSystem for OverlayFileSystem {
             virtual_files: Arc::new(RwLock::new(HashMap::new())),
             has_virtual_files: Arc::new(AtomicBool::new(false)),
             root_dirs: Arc::new(RwLock::new(Vec::new())),
+            declared_root_dirs: Arc::new(RwLock::new(Vec::new())),
             cwd: Arc::new(std::env::current_dir().unwrap_or_else(|_| PathBuf::from("."))),
             preserve_symlinks: Arc::new(AtomicBool::new(false)),
             allowed_sources: None,

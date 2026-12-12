@@ -1,0 +1,47 @@
+<div i18n="greeting|A greeting">
+  Hello, {{ name }}!
+  <b>Welcome</b> to <a href="/x">our site</a>.<br/>
+</div>
+
+<p i18n>
+  The author is {gender, select, male {male} female {female} other {other}}
+</p>
+
+<p i18n>Nested: {count, plural, =0 {none} other {{gender, select, male {his} other {theirs}}}}</p>
+
+<ng-container i18n>Container text with {{ name | uppercase }}</ng-container>
+
+<!--i18n: block meaning|block description-->
+Block text <span>inside</span>
+<!--/i18n-->
+
+<div i18n>
+  @if (name) {
+    Name is {{ name }}
+  } @else {
+    No name
+  }
+  @for (item of items; track item) {
+    <span>{{ item }}</span>
+  }
+</div>
+
+<input i18n-placeholder placeholder="Type here" i18n-aria-label="@@inputLabel" aria-label="Input label"/>
+<div i18n-title title="{{ name }}"></div>
+<div i18n>{{ name }}</div>
+<div i18n></div>
+<span i18n>{{ a // i18n(ph="custom_name") }} and {{ b }}</span>
+<svg><text i18n>SVG text <tspan>span</tspan></text></svg>
+<span i18n="@@duplicateId">Shared</span>
+<span i18n>Same text</span>
+<span i18n>Same text</span>
+<p i18n>
+  Spaced    {{   value  +  1   }}   text
+  <b>  bold  </b>
+  {count, plural,
+     =0 {  none  }
+     other {  {{ count  }}  items  }
+  }
+</p>
+<span i18n="m|d"> {{ a ?? b }} and {{ fn( x , y ) | async }} </span>
+<div i18n-title title="  Title   with   {{ name   }}  "></div>

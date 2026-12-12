@@ -11,7 +11,7 @@ use crate::evaluator::{evaluate_expression, EvalInput, Resolved, ResolvedValue};
 use super::evaluated_io::{IoKind, IoMetadataArray};
 use super::input_output::{object_literal_transform, transform_property};
 use super::queries::parse_queries_metadata;
-use super::utils::{extract_bool, extract_literal_string, extract_property_key, extract_string};
+use super::utils::{extract_literal_string, extract_property_key, extract_string};
 
 /// Parse a @Directive decorator
 pub fn parse_decorator<'a>(
@@ -124,13 +124,11 @@ pub fn extract_directive_metadata<'a>(
             }
             "standalone" => {
                 data.standalone_span = Some(p.value.span());
-                match extract_bool(&p.value, semantic) {
-                    Some(value) => data.standalone = value,
-                    None => {
-                        data.standalone = true;
-                        data.standalone_dynamic = true;
-                    }
-                }
+                data.standalone_resolved = Some(Resolved::from_syntax(
+                    evaluate_expression(&p.value, eval),
+                    eval.file,
+                ));
+                data.sync_standalone();
             }
             "exportAs" => {
                 data.export_as_span = Some(p.value.span());

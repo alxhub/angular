@@ -1,0 +1,127 @@
+# /out/nested_ternary_operation.ngtypecheck.ts
+```ts
+/**
+ * TCB for /nested_ternary_operation.ts
+ * @generated
+ */
+
+import * as i0 from './nested_ternary_operation';
+import * as i1 from '@angular/core';
+
+/*tcb1*/
+function _tcb1(this: i0.MyComponent) {
+  if (true) {
+    '' +
+      (this.a /*117,118*/ /*117,118*/?.b /*120,121*/ /*117,121*/
+        ? 1 /*124,125*/
+        : 2 /*128,129*/) /*117,129*/;
+  }
+}
+
+```
+
+# /out/nested_ternary_operation.ts
+```ts
+import { Component, NgModule } from '@angular/core';
+// @ts-ignore
+import * as i0 from '@angular/core';
+
+export class MyComponent {
+  a!: any;
+  // @ts-ignore
+  static ɵfac: i0.ɵɵFactoryDeclaration<MyComponent, never> = function MyComponent_Factory(
+    __ngFactoryType__: any,
+  ): any {
+    return new (__ngFactoryType__ || MyComponent)();
+  };
+  // @ts-ignore
+  static ɵcmp: i0.ɵɵComponentDeclaration<
+    MyComponent,
+    'my-component',
+    never,
+    {},
+    {},
+    never,
+    never,
+    false,
+    never
+  > =
+    // @ts-ignore
+    /*@__PURE__*/ i0.ɵɵdefineComponent({
+      type: MyComponent,
+      selectors: [['my-component']],
+      standalone: false,
+      decls: 1,
+      vars: 1,
+      template: function MyComponent_Template(rf: number, ctx: any): any {
+        if (rf & 1) {
+          i0.ɵɵtext(0);
+        }
+        if (rf & 2) {
+          i0.ɵɵtextInterpolate1(' ', ctx.a?.b ? 1 : 2);
+        }
+      },
+      encapsulation: 2,
+    });
+  static {
+    (typeof ngDevMode === 'undefined' || ngDevMode) &&
+      i0.ɵsetClassMetadata(
+        MyComponent,
+        [
+          {
+            type: Component,
+            args: [
+              {
+                selector: 'my-component',
+                template: `
+    {{a?.b ? 1 : 2 }}`,
+                standalone: false,
+              },
+            ],
+          },
+        ],
+        null,
+        null,
+      );
+  }
+}
+((): any => {
+  (typeof ngDevMode === 'undefined' || ngDevMode) &&
+    i0.ɵsetClassDebugInfo(MyComponent, {
+      className: 'MyComponent',
+      filePath: 'nested_ternary_operation.ts',
+      lineNumber: 9,
+    });
+})();
+
+export class MyModule {
+  // @ts-ignore
+  static ɵfac: i0.ɵɵFactoryDeclaration<MyModule, never> = function MyModule_Factory(
+    __ngFactoryType__: any,
+  ): any {
+    return new (__ngFactoryType__ || MyModule)();
+  };
+  // @ts-ignore
+  static ɵmod: i0.ɵɵNgModuleDeclaration<MyModule, [typeof MyComponent], never, never> =
+    // @ts-ignore
+    /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: MyModule });
+  // @ts-ignore
+  static ɵinj: i0.ɵɵInjectorDeclaration<MyModule> =
+    // @ts-ignore
+    /*@__PURE__*/ i0.ɵɵdefineInjector({});
+  static {
+    (typeof ngDevMode === 'undefined' || ngDevMode) &&
+      i0.ɵsetClassMetadata(
+        MyModule,
+        [{ type: NgModule, args: [{ declarations: [MyComponent] }] }],
+        null,
+        null,
+      );
+  }
+}
+(function (): any {
+  (typeof ngJitMode === 'undefined' || ngJitMode) &&
+    i0.ɵɵsetNgModuleScope(MyModule, { declarations: [MyComponent] });
+})();
+
+```

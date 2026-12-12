@@ -290,6 +290,22 @@ fn find_matching_field_mut<'a>(
     }
 }
 
+/// The name of the class member called `ɵprov`, if any: what ngtsc's injectable and service
+/// handlers look up with `getMembersOfClass(node).find((member) => member.name === 'ɵprov')`
+/// and report on (`ɵprov.nameNode`).
+fn prov_member_span(class: &Class<'_>) -> Option<oxc_span::Span> {
+    class.body.body.iter().find_map(|element| {
+        let key = match element {
+            ClassElement::PropertyDefinition(prop) => &prop.key,
+            ClassElement::MethodDefinition(method) => &method.key,
+            ClassElement::AccessorProperty(accessor) => &accessor.key,
+            _ => return None,
+        };
+        (extract_property_key(key).as_deref() == Some("ɵprov"))
+            .then(|| oxc_span::GetSpan::span(key))
+    })
+}
+
 fn query_metadata_collision(
     existing: &AngularField,
     member: &AngularField,
@@ -425,6 +441,7 @@ fn classify(
         unexpected_param_decorators: common.unexpected_param_decorators,
         decorator_issues: common.decorator_issues,
         di_issues: Vec::new(),
+        prov_member_span: common.prov_member_span,
         member_decorators: common.member_decorators,
         later_declaration_references: common.later_declaration_references,
         decorator_function_spans: common.decorator_function_spans,
@@ -493,6 +510,7 @@ struct ParsedCommon {
     is_abstract: bool,
     unexpected_param_decorators: Vec<crate::analyzer::UnexpectedParamDecorator>,
     decorator_issues: Vec<crate::analyzer::class_data::ValueIssue>,
+    prov_member_span: Option<oxc_span::Span>,
     member_decorators: Vec<crate::DecoratedMemberMetadata>,
     later_declaration_references: Vec<oxc_span::Span>,
     decorator_function_spans: Vec<oxc_span::Span>,
@@ -558,7 +576,7 @@ impl ParsedClass {
 fn process_class_common<'a>(
     class: &Class<'a>,
     class_node_id: oxc_semantic::NodeId,
-    converter: &Utf8ToUtf16,
+    _converter: &Utf8ToUtf16,
     import_map: &std::collections::HashMap<String, ImportedSymbol>,
     angular_imports: &crate::analyzer::imports::AngularImports,
     semantic: &Semantic<'a>,
@@ -580,7 +598,6 @@ fn process_class_common<'a>(
         class,
         &ctor_params_di,
         semantic,
-        converter,
         import_map,
         angular_imports,
         &mut jit_removal_spans,
@@ -594,7 +611,6 @@ fn process_class_common<'a>(
     let mut member_removal_spans = Vec::new();
     let member_decorators = super::get_member_decorators(
         class,
-        converter,
         semantic,
         angular_imports,
         semantic.source_text(),
@@ -785,6 +801,7 @@ fn process_class_common<'a>(
             is_abstract: class.r#abstract,
             unexpected_param_decorators,
             decorator_issues,
+            prov_member_span: prov_member_span(class),
             member_decorators,
             later_declaration_references,
             decorator_function_spans,
@@ -919,6 +936,7 @@ pub struct ParsedFileAnalysis {
     /// Facts for the top-level function declarations, by name.
     pub function_facts: std::collections::HashMap<String, super::transforms::FunctionFacts>,
     pub file_exports: FileExportInfo,
+    /// UTF-8 byte offset just past the leading import block.
     pub imports_end: u32,
     /// The file's static `import` declarations, in source order. Drives import removal for
     /// `@defer`, which needs the exact declaration text and would otherwise have to re-parse the
@@ -934,6 +952,10 @@ pub struct ParsedFileAnalysis {
     /// [`Self::static_dependencies`]: both bring a file into the program, but only a runtime static
     /// import is an edge for cycle detection.
     pub dynamic_dependencies: Vec<super::imports::ExtractedDependency>,
+    /// Every module the file imports, in the order TypeScript's `collectExternalModuleReferences`
+    /// lists them: import and export declarations (type-only ones included) in source order, then
+    /// dynamic imports.
+    pub typescript_import_specifiers: Vec<String>,
     pub diagnostics: Vec<crate::NgDiagnostic>,
     pub source_file_validator_diagnostics: Vec<crate::NgDiagnostic>,
     /// Where ngtsc's `signalMetadataTransform` would add a `debugName` to a signal-creating
@@ -1004,10 +1026,7 @@ pub fn analyze_parsed<'a>(
     );
     visitor.process_classes();
 
-    let mut imports_end = super::imports::find_imports_end(program, source_text);
-    if let Some(mut conv) = converter.converter() {
-        conv.convert_offset(&mut imports_end);
-    }
+    let imports_end = super::imports::find_imports_end(program, source_text);
 
     let output = visitor.into_results();
     let mut source_file_validator_diagnostics = Vec::new();
@@ -1035,8 +1054,15 @@ pub fn analyze_parsed<'a>(
     let type_only_exports = get_type_only_exports(module_record, semantic);
     let (static_dependencies, type_only_static_dependencies) =
         super::imports::extract_imports(module_record, program);
+    let dynamic_imports = super::imports::extract_dynamic_imports(semantic);
+    let typescript_import_specifiers =
+        super::imports::module_specifiers_in_source_order(module_record)
+            .into_iter()
+            .map(str::to_string)
+            .chain(dynamic_imports.iter().map(|d| d.specifier.clone()))
+            .collect();
     let mut dynamic_dependencies = type_only_static_dependencies;
-    dynamic_dependencies.extend(super::imports::extract_dynamic_imports(semantic));
+    dynamic_dependencies.extend(dynamic_imports);
     let signal_debug_names =
         super::signal_debug_name::collect_signal_debug_names(program, semantic, source_text);
     let top_level_value_bindings = enable_hmr.then(|| super::top_level_value_bindings(semantic));
@@ -1061,6 +1087,7 @@ pub fn analyze_parsed<'a>(
         type_only_exports,
         static_dependencies,
         dynamic_dependencies,
+        typescript_import_specifiers,
         diagnostics: output.diagnostics,
         source_file_validator_diagnostics,
         signal_debug_names,

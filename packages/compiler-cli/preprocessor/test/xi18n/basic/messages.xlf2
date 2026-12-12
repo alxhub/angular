@@ -1,0 +1,202 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en">
+  <file original="ng.template" id="ngi18n">
+    <unit id="5559569795380228038">
+      <notes>
+        <note category="description">A greeting</note>
+        <note category="meaning">greeting</note>
+        <note category="location">src/greeting.component.html:1,4</note>
+      </notes>
+      <segment>
+        <source>
+  Hello, <ph id="0" equiv="INTERPOLATION" disp="{{ name }}"/>!
+  <pc id="1" equivStart="START_BOLD_TEXT" equivEnd="CLOSE_BOLD_TEXT" type="fmt" dispStart="&lt;b&gt;" dispEnd="&lt;/b&gt;">Welcome</pc> to <pc id="2" equivStart="START_LINK" equivEnd="CLOSE_LINK" type="link" dispStart="&lt;a&gt;" dispEnd="&lt;/a&gt;">our site</pc>.<ph id="3" equiv="LINE_BREAK" type="fmt" disp="&lt;br/&gt;"/>
+</source>
+      </segment>
+    </unit>
+    <unit id="5741031615250447500">
+      <notes>
+        <note category="location">src/greeting.component.html:6,8</note>
+      </notes>
+      <segment>
+        <source>
+  The author is <ph id="0" equiv="ICU" disp="{gender, select, male {...} female {...} other {...}}"/>
+</source>
+      </segment>
+    </unit>
+    <unit id="7842238767399919809">
+      <notes>
+        <note category="location">src/greeting.component.html:7</note>
+      </notes>
+      <segment>
+        <source>{VAR_SELECT, select, male {male} female {female} other {other} }</source>
+      </segment>
+    </unit>
+    <unit id="3307094915172755348">
+      <notes>
+        <note category="location">src/greeting.component.html:10</note>
+      </notes>
+      <segment>
+        <source>Nested: <ph id="0" equiv="ICU" disp="{count, plural, =0 {...} other {...}}"/></source>
+      </segment>
+    </unit>
+    <unit id="1044648126784297996">
+      <notes>
+        <note category="location">src/greeting.component.html:10</note>
+      </notes>
+      <segment>
+        <source>{VAR_PLURAL, plural, =0 {none} other {{VAR_SELECT, select, male {his} other {theirs} }} }</source>
+      </segment>
+    </unit>
+    <unit id="8967711451550256048">
+      <notes>
+        <note category="location">src/greeting.component.html:12</note>
+      </notes>
+      <segment>
+        <source>Container text with <ph id="0" equiv="INTERPOLATION" disp="{{ name | uppercase }}"/></source>
+      </segment>
+    </unit>
+    <unit id="8624958366221380905">
+      <notes>
+        <note category="description">block description</note>
+        <note category="meaning">block meaning</note>
+        <note category="location">src/greeting.component.html:14,16</note>
+      </notes>
+      <segment>
+        <source>
+Block text <pc id="0" equivStart="START_TAG_SPAN" equivEnd="CLOSE_TAG_SPAN" type="other" dispStart="&lt;span&gt;" dispEnd="&lt;/span&gt;">inside</pc>
+</source>
+      </segment>
+    </unit>
+    <unit id="9024558056548879414">
+      <notes>
+        <note category="location">src/greeting.component.html:18,27</note>
+      </notes>
+      <segment>
+        <source>
+  <pc id="0" equivStart="START_BLOCK_IF" equivEnd="CLOSE_BLOCK_IF" type="other" dispStart="@if" dispEnd="}">
+    Name is <ph id="1" equiv="INTERPOLATION" disp="{{ name }}"/>
+  </pc> <pc id="2" equivStart="START_BLOCK_ELSE" equivEnd="CLOSE_BLOCK_ELSE" type="other" dispStart="@else" dispEnd="}">
+    No name
+  </pc>
+  <pc id="3" equivStart="START_BLOCK_FOR" equivEnd="CLOSE_BLOCK_FOR" type="other" dispStart="@for" dispEnd="}">
+    <pc id="4" equivStart="START_TAG_SPAN" equivEnd="CLOSE_TAG_SPAN" type="other" dispStart="&lt;span&gt;" dispEnd="&lt;/span&gt;"><ph id="5" equiv="INTERPOLATION_1" disp="{{ item }}"/></pc>
+  </pc>
+</source>
+      </segment>
+    </unit>
+    <unit id="3237963763330301476">
+      <notes>
+        <note category="location">src/greeting.component.html:29</note>
+      </notes>
+      <segment>
+        <source>Type here</source>
+      </segment>
+    </unit>
+    <unit id="inputLabel">
+      <notes>
+        <note category="location">src/greeting.component.html:29</note>
+      </notes>
+      <segment>
+        <source>Input label</source>
+      </segment>
+    </unit>
+    <unit id="9004042640919236560">
+      <notes>
+        <note category="location">src/greeting.component.html:33</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="CUSTOM_NAME" disp="{{ a // i18n(ph=&quot;custom_name&quot;) }}"/> and <ph id="1" equiv="INTERPOLATION" disp="{{ b }}"/></source>
+      </segment>
+    </unit>
+    <unit id="3349468561307729150">
+      <notes>
+        <note category="location">src/greeting.component.html:34</note>
+      </notes>
+      <segment>
+        <source>SVG text <pc id="0" equivStart="START_TAG_:SVG:TSPAN" equivEnd="CLOSE_TAG_:SVG:TSPAN" type="other" dispStart="&lt;:svg:tspan&gt;" dispEnd="&lt;/:svg:tspan&gt;">span</pc></source>
+      </segment>
+    </unit>
+    <unit id="duplicateId">
+      <notes>
+        <note category="location">src/greeting.component.html:35</note>
+        <note category="location">src/main.ts:7</note>
+      </notes>
+      <segment>
+        <source>Shared</source>
+      </segment>
+    </unit>
+    <unit id="5713180334775373641">
+      <notes>
+        <note category="location">src/greeting.component.html:36</note>
+        <note category="location">src/greeting.component.html:37</note>
+        <note category="location">src/list.component.ts:3</note>
+      </notes>
+      <segment>
+        <source>Same text</source>
+      </segment>
+    </unit>
+    <unit id="1803871366789042035">
+      <notes>
+        <note category="description">desc</note>
+        <note category="meaning">meaning</note>
+        <note category="location">src/greeting.component.ts:1</note>
+      </notes>
+      <segment>
+        <source>Hello, <ph id="0" equiv="INTERPOLATION" disp="{{ name }}"/>!</source>
+      </segment>
+    </unit>
+    <unit id="4817936506614005391">
+      <notes>
+        <note category="location">src/greeting.component.ts:1</note>
+      </notes>
+      <segment>
+        <source>Bold &amp; <pc id="0" equivStart="START_ITALIC_TEXT" equivEnd="CLOSE_ITALIC_TEXT" type="fmt" dispStart="&lt;i&gt;" dispEnd="&lt;/i&gt;">italic</pc></source>
+      </segment>
+    </unit>
+    <unit id="8006087848996500441">
+      <notes>
+        <note category="description">item</note>
+        <note category="meaning">list</note>
+        <note category="location">src/list.component.ts:2</note>
+      </notes>
+      <segment>
+        <source>   Item   with   spaces   </source>
+      </segment>
+    </unit>
+    <unit id="introductionHeader">
+      <notes>
+        <note category="description">An introduction header for this sample</note>
+        <note category="meaning">site header</note>
+        <note category="location">src/main.ts:2</note>
+      </notes>
+      <segment>
+        <source>Hello i18n!</source>
+      </segment>
+    </unit>
+    <unit id="3813479775021432189">
+      <notes>
+        <note category="location">src/main.ts:3</note>
+      </notes>
+      <segment>
+        <source>Updated <ph id="0" equiv="ICU" disp="{minutes, plural, =0 {...} =1 {...} other {...}}"/></source>
+      </segment>
+    </unit>
+    <unit id="6137860789874441254">
+      <notes>
+        <note category="location">src/main.ts:3</note>
+      </notes>
+      <segment>
+        <source>{VAR_PLURAL, plural, =0 {just now} =1 {one minute ago} other {<ph id="0" equiv="INTERPOLATION" disp="{{minutes}}"/> minutes ago} }</source>
+      </segment>
+    </unit>
+    <unit id="392942015236586892">
+      <notes>
+        <note category="location">src/main.ts:4</note>
+      </notes>
+      <segment>
+        <source>Angular logo</source>
+      </segment>
+    </unit>
+  </file>
+</xliff>

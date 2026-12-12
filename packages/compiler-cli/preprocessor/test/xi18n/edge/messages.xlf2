@@ -1,0 +1,170 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xliff version="2.0" xmlns="urn:oasis:names:tc:xliff:document:2.0" srcLang="en">
+  <file original="ng.template" id="ngi18n">
+    <unit id="123">
+      <notes>
+        <note category="location">src/b.ts:1</note>
+      </notes>
+      <segment>
+        <source>Numeric custom id again</source>
+      </segment>
+    </unit>
+    <unit id="6384035544694874883">
+      <notes>
+        <note category="location">src/lazy.ts:1</note>
+      </notes>
+      <segment>
+        <source>Lazy component</source>
+      </segment>
+    </unit>
+    <unit id="1292106382003946156">
+      <notes>
+        <note category="meaning">meaning only</note>
+        <note category="location">src/a.ts:1</note>
+      </notes>
+      <segment>
+        <source>Meaning with empty description</source>
+      </segment>
+    </unit>
+    <unit id="2385096415055696211">
+      <notes>
+        <note category="description">description only</note>
+        <note category="location">src/a.ts:2</note>
+      </notes>
+      <segment>
+        <source>Description only</source>
+      </segment>
+    </unit>
+    <unit id="id1@@id2">
+      <notes>
+        <note category="description">b|c</note>
+        <note category="meaning">a</note>
+        <note category="location">src/a.ts:3</note>
+      </notes>
+      <segment>
+        <source>Many separators</source>
+      </segment>
+    </unit>
+    <unit id="spaced-id">
+      <notes>
+        <note category="description">  spaced </note>
+        <note category="location">src/a.ts:4</note>
+      </notes>
+      <segment>
+        <source>Spaced meta</source>
+      </segment>
+    </unit>
+    <unit id="1305310653101446964">
+      <notes>
+        <note category="location">src/a.ts:5</note>
+      </notes>
+      <segment>
+        <source>{VAR_PLURAL, plural, =0 {zero} =1 {one} other {more} }</source>
+      </segment>
+    </unit>
+    <unit id="2706719507586614514">
+      <notes>
+        <note category="location">src/a.ts:6</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="ICU" disp="{count, select, a {...} other {...}}"/></source>
+      </segment>
+    </unit>
+    <unit id="984809529796920345">
+      <notes>
+        <note category="location">src/a.ts:8</note>
+      </notes>
+      <segment>
+        <source>Template content <pc id="0" equivStart="START_TAG_SPAN" equivEnd="CLOSE_TAG_SPAN" type="other" dispStart="&lt;span&gt;" dispEnd="&lt;/span&gt;">x</pc></source>
+      </segment>
+    </unit>
+    <unit id="5591663698273096454">
+      <notes>
+        <note category="location">src/a.ts:8</note>
+      </notes>
+      <segment>
+        <source>attr in section</source>
+      </segment>
+    </unit>
+    <unit id="1584594869838334479">
+      <notes>
+        <note category="location">src/a.ts:9</note>
+      </notes>
+      <segment>
+        <source>case one</source>
+      </segment>
+    </unit>
+    <unit id="6855462350544488601">
+      <notes>
+        <note category="location">src/a.ts:9</note>
+      </notes>
+      <segment>
+        <source>default</source>
+      </segment>
+    </unit>
+    <unit id="7658622821426501891">
+      <notes>
+        <note category="location">src/a.ts:10</note>
+      </notes>
+      <segment>
+        <source>deferred</source>
+      </segment>
+    </unit>
+    <unit id="2861068616736202111">
+      <notes>
+        <note category="location">src/a.ts:10</note>
+      </notes>
+      <segment>
+        <source>placeholder</source>
+      </segment>
+    </unit>
+    <unit id="7592401202627111042">
+      <notes>
+        <note category="location">src/a.ts:11</note>
+      </notes>
+      <segment>
+        <source> <pc id="0" equivStart="START_BLOCK_CASE" equivEnd="CLOSE_BLOCK_CASE" type="other" dispStart="@case" dispEnd="}"> one </pc> <pc id="1" equivStart="START_BLOCK_DEFAULT" equivEnd="CLOSE_BLOCK_DEFAULT" type="other" dispStart="@default" dispEnd="}"> other </pc> </source>
+      </segment>
+    </unit>
+    <unit id="8647032688995937366">
+      <notes>
+        <note category="location">src/a.ts:12</note>
+      </notes>
+      <segment>
+        <source>Text <ph id="0" equiv="HORIZONTAL_RULE" type="other" disp="&lt;hr/&gt;"/> after rule <ph id="1" equiv="TAG_IMG" type="image" disp="&lt;img/&gt;"/> <ph id="2" equiv="LINE_BREAK" type="fmt" disp="&lt;br/&gt;"/> end</source>
+      </segment>
+    </unit>
+    <unit id="2611040062531472051">
+      <notes>
+        <note category="location">src/a.ts:13</note>
+      </notes>
+      <segment>
+        <source>Custom element <pc id="0" equivStart="START_TAG_MY-CHILD" equivEnd="CLOSE_TAG_MY-CHILD" type="other" dispStart="&lt;my-child&gt;" dispEnd="&lt;/my-child&gt;">child</pc></source>
+      </segment>
+    </unit>
+    <unit id="7670608313785456296">
+      <notes>
+        <note category="location">src/a.ts:14</note>
+      </notes>
+      <segment>
+        <source><ph id="0" equiv="INTERPOLATION" disp="{{ a }}"/><ph id="1" equiv="INTERPOLATION" disp="{{ a }}"/><ph id="2" equiv="INTERPOLATION_1" disp="{{ b }}"/></source>
+      </segment>
+    </unit>
+    <unit id="6973165483154915538">
+      <notes>
+        <note category="location">src/b.ts:1</note>
+      </notes>
+      <segment>
+        <source><pc id="0" equivStart="START_TAG_SPAN" equivEnd="CLOSE_TAG_SPAN" type="other" dispStart="&lt;span&gt;" dispEnd="&lt;/span&gt;">Inner</pc></source>
+      </segment>
+    </unit>
+    <unit id="398503591683451968">
+      <notes>
+        <note category="location">src/b.ts:1</note>
+      </notes>
+      <segment>
+        <source>Attr inside</source>
+      </segment>
+    </unit>
+  </file>
+</xliff>

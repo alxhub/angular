@@ -14,6 +14,7 @@ ts_project(
         "//packages/compiler-cli",
         "//packages/compiler-cli:node_modules/@jridgewell/sourcemap-codec",
         "//packages/compiler-cli/preprocessor",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:wasm",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
         "//packages/compiler-cli/src/ngtsc/diagnostics",
         "//packages/compiler-cli/src/ngtsc/file_system",

@@ -1,0 +1,29 @@
+load("//tools:defaults.bzl", "jasmine_test", "ts_project")
+
+package(default_visibility = ["//visibility:private"])
+
+# Deliberately depends on `//packages/compiler/jit` and NOT `//packages/compiler` to verify
+# complete decoupling from the TypeScript compiler.
+ts_project(
+    name = "test_lib",
+    testonly = True,
+    srcs = glob(["**/*_spec.ts"]),
+    deps = [
+        "//packages/common",
+        "//packages/compiler/jit",
+        "//packages/core",
+        "//packages/core/testing",
+    ],
+)
+
+jasmine_test(
+    name = "test",
+    data = [
+        ":test_lib",
+        "//tools/testing:node_jit_wasm",
+        "//tools/testing:node_jit_wasm_tests.init.mjs",
+    ],
+    fixed_args = [
+        "--require=$$JS_BINARY__RUNFILES/$(rlocationpath //tools/testing:node_jit_wasm_tests.init.mjs)",
+    ],
+)

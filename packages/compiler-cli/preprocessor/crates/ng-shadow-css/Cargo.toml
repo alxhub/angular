@@ -1,0 +1,10 @@
+[package]
+name = "ng-shadow-css"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+fancy-regex = "0.20"
+
+[dev-dependencies]
+regex = "1"

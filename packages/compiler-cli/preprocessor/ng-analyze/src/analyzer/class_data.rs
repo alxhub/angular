@@ -153,6 +153,9 @@ pub struct ClassData {
     /// an undecorated provider), found by Stage 2. Empty in local compilation, where ngtsc
     /// skips these checks too.
     pub di_issues: Vec<ValueIssue>,
+    /// The name of a class member called `ɵprov`, which an `@Injectable` or `@Service` class
+    /// must not declare (`INJECTABLE_DUPLICATE_PROV`): the compiler generates it.
+    pub prov_member_span: Option<oxc_span::Span>,
     pub member_decorators: Vec<crate::DecoratedMemberMetadata>,
     pub later_declaration_references: Vec<oxc_span::Span>,
     pub decorator_function_spans: Vec<oxc_span::Span>,
@@ -227,10 +230,13 @@ pub struct HostBindingData {
     pub is_accessor: bool,
 }
 
-#[derive(Clone, Debug, PartialEq)]
-pub enum HostListenerArgsError {
-    NotStringArray(oxc_span::Span),
-    ElementNotString { span: oxc_span::Span, index: usize },
+/// `@HostListener`'s second argument, partially evaluated: ngtsc evaluates it with the full
+/// partial evaluator, so Stage 2 completes imported constants before it is read.
+#[derive(Clone, Debug)]
+pub struct HostListenerRuntimeArgs {
+    pub resolved: Resolved<crate::evaluator::HostListenerArgs>,
+    /// The argument expression — the node ngtsc anchors its `NG1010` diagnostics on.
+    pub span: oxc_span::Span,
 }
 
 #[derive(Clone, Debug)]
@@ -238,11 +244,25 @@ pub struct HostListenerData {
     pub method_name: ExpressionValueData,
     pub event_name: Option<ExpressionValueData>,
     pub resolved_event_name: Resolved<String>,
+    /// The second argument's elements as written, for the type-check block only.
     pub args: Vec<ExpressionValueData>,
-    pub runtime_args: Option<Vec<String>>,
+    /// The second argument, when there is one.
+    pub runtime_args: Option<HostListenerRuntimeArgs>,
     pub decorator_span: oxc_span::Span,
     pub member_span: oxc_span::Span,
-    pub args_errors: Vec<HostListenerArgsError>,
+}
+
+impl HostListenerData {
+    /// The arguments the listener passes to its method at runtime: none without a second
+    /// argument, the evaluated strings otherwise. `None` when the second argument did not
+    /// evaluate to a string array, which ngtsc rejects with `NG1010` (see
+    /// [`ClassData::validate`]), or is still waiting on another file.
+    pub fn runtime_args(&self) -> Option<Vec<String>> {
+        match &self.runtime_args {
+            None => Some(Vec::new()),
+            Some(args) => args.resolved.get_optional().map(|args| args.0),
+        }
+    }
 }
 
 /// A directive: decorator facts, member-level API surface, and any weak decorators accompanying it.
@@ -256,6 +276,8 @@ pub struct DirectiveData {
     /// True when the `standalone` property was present but did not fold to a boolean, in
     /// which case `standalone` falls back to `true` (the implicit default).
     pub standalone_dynamic: bool,
+    /// `@Directive.standalone` / `@Component.standalone` as the partial evaluator sees it.
+    pub standalone_resolved: Option<Resolved<bool>>,
     pub is_structural: bool,
     /// `exportAs` as the partial evaluator sees it.
     pub export_as: Option<Resolved<crate::evaluator::ExportAsNames>>,
@@ -266,6 +288,9 @@ pub struct DirectiveData {
     /// `DirectiveData`, hence every `ComponentData` — the widest `DecoratorData` variant, whose
     /// size every class in the program pays.
     pub host_expr: Option<Box<Resolved<crate::evaluator::HostMetadata>>>,
+    /// Source text of unevaluable `host` object entries rooted in other files (`(file, span)` ->
+    /// slice), populated when `host_expr` is completed in Stage 2.
+    pub foreign_host_expressions: Vec<(crate::query::FileId, oxc_span::Span, String)>,
     /// The `host` property's value expression span — the node ngtsc anchors host binding
     /// parse/verify diagnostics on.
     pub host_span: Option<oxc_span::Span>,
@@ -339,10 +364,29 @@ impl DirectiveData {
             .map(|names| names.0)
     }
 
+    pub(crate) fn sync_standalone(&mut self) {
+        if let Some(resolved) = &self.standalone_resolved {
+            match resolved.get_optional() {
+                Some(value) => {
+                    self.standalone = value;
+                    self.standalone_dynamic = false;
+                }
+                None => {
+                    self.standalone = true;
+                    self.standalone_dynamic = true;
+                }
+            }
+        }
+    }
+
     fn has_incomplete_declaration_metadata(&self) -> bool {
         self.selector
             .as_ref()
             .is_some_and(Resolved::contains_incomplete)
+            || self
+                .standalone_resolved
+                .as_ref()
+                .is_some_and(Resolved::contains_incomplete)
             || self
                 .export_as
                 .as_ref()
@@ -365,6 +409,10 @@ impl DirectiveData {
         if let Some(selector) = &mut self.selector {
             selector.complete_with(ctx, foreign).await;
         }
+        if let Some(standalone) = &mut self.standalone_resolved {
+            standalone.complete_with(ctx, foreign).await;
+        }
+        self.sync_standalone();
         if let Some(export_as) = &mut self.export_as {
             export_as.complete_with(ctx, foreign).await;
         }
@@ -381,6 +429,10 @@ impl DirectiveData {
         if let Some(selector) = &mut self.selector {
             selector.demote();
         }
+        if let Some(standalone) = &mut self.standalone_resolved {
+            standalone.demote();
+        }
+        self.sync_standalone();
         if let Some(export_as) = &mut self.export_as {
             export_as.demote();
         }
@@ -401,6 +453,9 @@ impl DirectiveData {
         }
         for name in self.host_listener_event_names_mut() {
             name.demote();
+        }
+        for args in self.host_listener_args_mut() {
+            args.demote();
         }
         if let Some(io) = &mut self.evaluated_io {
             io.demote();
@@ -528,10 +583,12 @@ impl Default for DirectiveData {
             standalone: true,
             standalone_span: None,
             standalone_dynamic: false,
+            standalone_resolved: None,
             is_structural: false,
             export_as: None,
             export_as_span: None,
             host_expr: None,
+            foreign_host_expressions: Vec::new(),
             host_span: None,
             host_properties: Vec::new(),
             host_directives: None,
@@ -589,6 +646,61 @@ impl DirectiveData {
             .iter_mut()
             .map(|listener| &mut listener.resolved_event_name)
     }
+
+    fn host_listener_args_mut(
+        &mut self,
+    ) -> impl Iterator<Item = &mut Resolved<crate::evaluator::HostListenerArgs>> {
+        self.host_listeners
+            .iter_mut()
+            .filter_map(|listener| listener.runtime_args.as_mut())
+            .map(|args| &mut args.resolved)
+    }
+
+    /// Complete `host_expr` across files and capture the source text of any unevaluable entries
+    /// rooted in other files so wire projection and `ng-transform` can emit them as
+    /// `WrappedNodeExpr` (mirroring ngtsc's `evaluateHostExpressionBindings`).
+    async fn complete_host_expr(
+        &mut self,
+        ctx: &crate::query::QueryContext,
+        foreign: &[&dyn crate::evaluator::ForeignFunctionResolver],
+    ) {
+        let Some(host) = &mut self.host_expr else {
+            return;
+        };
+        host.complete_with(ctx, foreign).await;
+        let Some(metadata) = host.get_optional() else {
+            return;
+        };
+        for (_, value) in metadata.0 {
+            let crate::evaluator::HostMetadataValue::ForeignDynamic { file, span } = value else {
+                continue;
+            };
+            let parsed = ctx.parse_file(file).await;
+            let text = {
+                let guard = parsed.lock().unwrap();
+                guard
+                    .borrow_owner()
+                    .source_text
+                    .get(span.start as usize..span.end as usize)
+                    .filter(|text| !text.is_empty())
+                    .map(str::to_string)
+            };
+            if let Some(text) = text {
+                self.foreign_host_expressions.push((file, span, text));
+            }
+        }
+    }
+
+    pub fn foreign_host_expression(
+        &self,
+        file: crate::query::FileId,
+        span: oxc_span::Span,
+    ) -> Option<&str> {
+        self.foreign_host_expressions
+            .iter()
+            .find(|(f, s, _)| *f == file && *s == span)
+            .map(|(_, _, text)| text.as_str())
+    }
 }
 
 /// The selector ngtsc gives a component whose decorator has no `selector`, or an empty one:
@@ -632,6 +744,47 @@ impl ComponentData {
             self.directive.selector.as_ref().map(Resolved::get_optional),
             Some(DEFAULT_COMPONENT_SELECTOR),
         )
+    }
+
+    /// The resolved `ViewEncapsulation` enum value (`0` = Emulated, `2` = None, `3` = ShadowDom,
+    /// `4` = ExperimentalIsolatedShadowDom), falling back to local text resolution when
+    /// `@angular/core` is not resolved in the virtual filesystem.
+    pub fn effective_encapsulation(&self) -> Option<i32> {
+        self.encapsulation
+            .as_ref()
+            .and_then(|e| e.get_optional())
+            .map(|v| v.0)
+            .or_else(|| {
+                self.encapsulation_text
+                    .as_deref()
+                    .and_then(|text| VIEW_ENCAPSULATION.resolve_locally(text))
+            })
+    }
+
+    /// The resolved `ChangeDetectionStrategy` enum value (`0` = OnPush, `1` = Default/Eager),
+    /// as ngtsc's full-compilation `resolveEnumValue` yields it for
+    /// `R3ComponentMetadata.changeDetection`. Falls back to local text resolution (from
+    /// `source_text`, the declaring file) when `@angular/core` is not resolved in the virtual
+    /// filesystem, and yields `None` for a member of a foreign enum, exactly as the wire
+    /// projection's `read_core_enum_field` does.
+    pub fn effective_change_detection(&self, source_text: &str) -> Option<i32> {
+        if let Some(value) = self
+            .change_detection
+            .as_ref()
+            .and_then(|r| r.get_optional())
+        {
+            return Some(value.0);
+        }
+        if self
+            .change_detection
+            .as_ref()
+            .is_some_and(|r| crate::evaluator::is_enum_member_value(r.raw()))
+        {
+            return None;
+        }
+        self.change_detection_span
+            .and_then(|s| source_text.get(s.start as usize..s.end as usize))
+            .and_then(|text| CHANGE_DETECTION_STRATEGY.resolve_locally(text))
     }
 }
 /// A decorator or member that failed one of ngtsc's analysis-time checks, reported by
@@ -783,6 +936,28 @@ impl ValueIssue {
                 allowed.join(", ")
             ),
         )
+    }
+
+    /// `DUPLICATE_BINDING_NAME` (`NG1054`): two members bind the same public input or output
+    /// name. `kind` is `"Input"` or `"Output"`.
+    pub fn duplicate_binding_name(
+        kind: &str,
+        binding: &str,
+        first: (&str, oxc_span::Span),
+        member: (&str, oxc_span::Span),
+    ) -> Self {
+        let mut issue = Self::new(
+            crate::ErrorCode::DUPLICATE_BINDING_NAME,
+            member.1,
+            format!(
+                "{kind} '{binding}' is bound to both '{}' and '{}'.",
+                first.0, member.0
+            ),
+        );
+        issue
+            .related
+            .push((first.1, "The first binding is declared here.".to_string()));
+        issue
     }
 
     /// `INCORRECTLY_DECLARED_ON_STATIC_MEMBER` (`NG1100`).
@@ -1211,7 +1386,8 @@ pub struct ComponentData {
     pub view_providers: Option<super::di_facts::ProvidersData>,
     pub change_detection_span: Option<oxc_span::Span>,
     pub change_detection: Option<Resolved<crate::evaluator::ChangeDetectionStrategyValue>>,
-    pub preserve_whitespaces: Option<bool>,
+    pub preserve_whitespaces_span: Option<oxc_span::Span>,
+    pub preserve_whitespaces: Option<Resolved<bool>>,
     pub animations_span: Option<oxc_span::Span>,
     pub animation_trigger_names: Option<LegacyAnimationTriggerNames>,
     pub parsed_imports: Vec<ImportInfo>,
@@ -1331,6 +1507,8 @@ pub struct PipeData {
     pub standalone: Option<bool>,
     /// The `standalone` property's value expression span, present whenever the property is.
     pub standalone_span: Option<oxc_span::Span>,
+    /// `@Pipe.standalone` as the partial evaluator sees it.
+    pub standalone_resolved: Option<Resolved<bool>>,
     pub args_span: Option<oxc_span::Span>,
     /// The metadata object literal span, present when an object literal was passed.
     pub metadata_span: Option<oxc_span::Span>,
@@ -1345,6 +1523,14 @@ pub struct PipeData {
     pub duplicate_declaring_ng_modules: Vec<crate::query::ReferenceId>,
     pub duplicate_declaration_context: Vec<crate::NgRelatedInformation>,
     pub decorator_name: Option<String>,
+}
+
+impl PipeData {
+    pub(crate) fn sync_standalone(&mut self) {
+        if let Some(resolved) = &self.standalone_resolved {
+            self.standalone = resolved.get_optional();
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
@@ -1446,6 +1632,7 @@ impl ProviderFieldData {
 
 #[derive(Clone, Debug)]
 pub struct DependencyData {
+    pub span: oxc_span::Span,
     pub token_span: Option<oxc_span::Span>,
     pub host: bool,
     pub optional: bool,
@@ -1931,6 +2118,10 @@ impl ClassData {
     pub async fn complete_local_compilation_constants(&mut self, ctx: &crate::query::QueryContext) {
         let foreign = crate::analyzer::resolvers::angular_foreign_resolvers();
         if let Some(d) = self.directive_part_mut() {
+            if let Some(standalone) = &mut d.standalone_resolved {
+                standalone.complete_with(ctx, foreign).await;
+            }
+            d.sync_standalone();
             if let Some(export_as) = &mut d.export_as {
                 export_as.complete_with(ctx, foreign).await;
             }
@@ -1946,6 +2137,9 @@ impl ClassData {
             for name in d.host_listener_event_names_mut() {
                 name.complete_with(ctx, foreign).await;
             }
+            for args in d.host_listener_args_mut() {
+                args.complete_with(ctx, foreign).await;
+            }
             if let Some(io) = &mut d.evaluated_io {
                 io.complete_ambient_globals_with(ctx, foreign).await;
             }
@@ -1956,6 +2150,9 @@ impl ClassData {
             if let Some(template) = &mut c.template {
                 template.complete_with(ctx, foreign).await;
             }
+            if let Some(preserve_whitespaces) = &mut c.preserve_whitespaces {
+                preserve_whitespaces.complete_with(ctx, foreign).await;
+            }
         }
         if let DecoratorData::Pipe(p) = &mut self.decorator {
             if let Some(name) = &mut p.name {
@@ -1964,6 +2161,10 @@ impl ClassData {
             if let Some(pure) = &mut p.pure {
                 pure.complete_with(ctx, foreign).await;
             }
+            if let Some(standalone) = &mut p.standalone_resolved {
+                standalone.complete_with(ctx, foreign).await;
+            }
+            p.sync_standalone();
         }
     }
 
@@ -2070,7 +2271,12 @@ impl ClassData {
         match &self.decorator {
             DecoratorData::Component(c) => c.directive.has_incomplete_declaration_metadata(),
             DecoratorData::Directive(d) => d.has_incomplete_declaration_metadata(),
-            DecoratorData::Pipe(p) => p.name.as_ref().is_some_and(Resolved::contains_incomplete),
+            DecoratorData::Pipe(p) => {
+                p.name.as_ref().is_some_and(Resolved::contains_incomplete)
+                    || p.standalone_resolved
+                        .as_ref()
+                        .is_some_and(Resolved::contains_incomplete)
+            }
             _ => false,
         }
     }
@@ -2141,6 +2347,10 @@ impl ClassData {
                 if let Some(name) = &mut p.name {
                     name.complete_with(ctx, foreign).await;
                 }
+                if let Some(standalone) = &mut p.standalone_resolved {
+                    standalone.complete_with(ctx, foreign).await;
+                }
+                p.sync_standalone();
             }
             _ => {}
         }
@@ -2158,9 +2368,7 @@ impl ClassData {
         }
         match &mut self.decorator {
             DecoratorData::Component(c) => {
-                if let Some(host) = &mut c.directive.host_expr {
-                    host.complete_with(ctx, foreign).await;
-                }
+                c.directive.complete_host_expr(ctx, foreign).await;
                 for predicate in c.directive.evaluated_query_predicates_mut() {
                     predicate.complete_with(ctx, foreign).await;
                 }
@@ -2169,6 +2377,9 @@ impl ClassData {
                 }
                 for name in c.directive.host_listener_event_names_mut() {
                     name.complete_with(ctx, foreign).await;
+                }
+                for args in c.directive.host_listener_args_mut() {
+                    args.complete_with(ctx, foreign).await;
                 }
                 if let Some(imports) = &mut c.imports {
                     imports.complete_with(ctx, foreign).await;
@@ -2186,6 +2397,9 @@ impl ClassData {
                 if let Some(change_detection) = &mut c.change_detection {
                     change_detection.complete_with(ctx, foreign).await;
                 }
+                if let Some(preserve_whitespaces) = &mut c.preserve_whitespaces {
+                    preserve_whitespaces.complete_with(ctx, foreign).await;
+                }
                 if let Some(providers) = &mut c.directive.providers {
                     providers.resolved.complete_with(ctx, foreign).await;
                 }
@@ -2195,9 +2409,7 @@ impl ClassData {
                 complete_style_urls(c, reference_id, ctx, foreign).await;
             }
             DecoratorData::Directive(d) => {
-                if let Some(host) = &mut d.host_expr {
-                    host.complete_with(ctx, foreign).await;
-                }
+                d.complete_host_expr(ctx, foreign).await;
                 if let Some(providers) = &mut d.providers {
                     providers.resolved.complete_with(ctx, foreign).await;
                 }
@@ -2209,6 +2421,9 @@ impl ClassData {
                 }
                 for name in d.host_listener_event_names_mut() {
                     name.complete_with(ctx, foreign).await;
+                }
+                for args in d.host_listener_args_mut() {
+                    args.complete_with(ctx, foreign).await;
                 }
             }
             DecoratorData::Pipe(p) => {
@@ -2268,6 +2483,9 @@ impl ClassData {
                 if let Some(change_detection) = &mut c.change_detection {
                     change_detection.demote();
                 }
+                if let Some(preserve_whitespaces) = &mut c.preserve_whitespaces {
+                    preserve_whitespaces.demote();
+                }
                 if let Some(view_providers) = &mut c.view_providers {
                     view_providers.resolved.demote();
                 }
@@ -2280,6 +2498,10 @@ impl ClassData {
                 if let Some(pure) = &mut p.pure {
                     pure.demote();
                 }
+                if let Some(standalone) = &mut p.standalone_resolved {
+                    standalone.demote();
+                }
+                p.sync_standalone();
             }
             DecoratorData::NgModule(m) => {
                 for slot in [
@@ -2359,6 +2581,7 @@ impl ClassData {
                 push_issue(diagnostics, file_path, converter, issue);
             }
         }
+        self.validate_duplicate_prov(file_path, converter, diagnostics);
         self.validate_constructor_param_decorators(file_path, converter, diagnostics);
         self.validate_constructor_dependencies(cx, file_path, converter, diagnostics);
         self.validate_service_constructor_di(file_path, converter, diagnostics);
@@ -2560,6 +2783,54 @@ impl ClassData {
         );
     }
 
+    /// `INJECTABLE_DUPLICATE_PROV` (`NG9001`): an `@Injectable` or `@Service` class declares
+    /// the `ɵprov` the compiler is going to generate. ngtsc raises it when compiling the class
+    /// (with `errorOnDuplicateProv`, which the compiler leaves at its default `true`), so the
+    /// class is not compiled either; see [`ClassData::has_duplicate_prov`].
+    fn validate_duplicate_prov(
+        &self,
+        file_path: &std::path::Path,
+        converter: &crate::utils::Utf8ToUtf16,
+        diagnostics: &mut Vec<crate::NgDiagnostic>,
+    ) {
+        let Some(span) = self.prov_member_span else {
+            return;
+        };
+        let kind = if self.injectable_data().is_some() {
+            "Injectables"
+        } else if self.service_data().is_some() {
+            "Services"
+        } else {
+            return;
+        };
+        push_error(
+            diagnostics,
+            file_path,
+            converter,
+            crate::ErrorCode::INJECTABLE_DUPLICATE_PROV,
+            span,
+            format!(
+                "{kind} cannot contain a static ɵprov property, because the compiler is going \
+                 to generate one."
+            ),
+        );
+    }
+
+    /// Whether the class's `hostDirectives` fail ngtsc's checks, which leaves the class
+    /// uncompiled.
+    pub(crate) fn fails_host_directive_resolution(&self, mode: WireMode) -> bool {
+        self.directive_part().is_some_and(|d| {
+            !d.host_directive_diagnostics.is_empty()
+                || (mode == WireMode::Semantic && d.has_host_directives_shape_error())
+        })
+    }
+
+    /// Whether the class fails compilation with `INJECTABLE_DUPLICATE_PROV`.
+    pub(crate) fn has_duplicate_prov(&self) -> bool {
+        self.prov_member_span.is_some()
+            && (self.injectable_data().is_some() || self.service_data().is_some())
+    }
+
     fn validate_constructor_param_decorators(
         &self,
         file_path: &std::path::Path,
@@ -2709,6 +2980,7 @@ impl ClassData {
         }
 
         let unresolved_io_issues = d.unresolved_io_issues();
+        let duplicate_binding_issues = d.duplicate_binding_issues();
         let query_predicate_issues: Vec<ValueIssue> = d
             .fields
             .iter()
@@ -2736,6 +3008,7 @@ impl ClassData {
             .io_issues
             .iter()
             .chain(&unresolved_io_issues)
+            .chain(&duplicate_binding_issues)
             .chain(&query_predicate_issues)
             .chain(&host_issues)
             .chain(transform_issues)
@@ -2895,30 +3168,31 @@ impl ClassData {
                 continue;
             }
 
-            for err in &listener.args_errors {
-                match err {
-                    HostListenerArgsError::NotStringArray(span) => {
-                        push_error(
-                            diagnostics,
-                            file_path,
-                            converter,
-                            crate::ErrorCode::VALUE_HAS_WRONG_TYPE,
-                            *span,
-                            "@HostListener's second argument must be a string array".to_string(),
-                        );
-                    }
-                    HostListenerArgsError::ElementNotString { span, index } => {
-                        push_error(
-                            diagnostics,
-                            file_path,
-                            converter,
-                            crate::ErrorCode::VALUE_HAS_WRONG_TYPE,
-                            *span,
-                            format!("Failed to resolve @HostListener.args at position {index} to a string"),
-                        );
-                    }
-                }
+            let Some(args) = &listener.runtime_args else {
+                continue;
+            };
+            if crate::evaluator::value::demote_ambient_global_holes(args.resolved.raw().clone())
+                .contains_incomplete()
+            {
+                continue;
             }
+            let message = match crate::evaluator::HostListenerArgs::parse(args.resolved.raw()) {
+                Ok(_) => continue,
+                Err(crate::evaluator::HostListenerArgsError::NotStringArray) => {
+                    "@HostListener's second argument must be a string array".to_string()
+                }
+                Err(crate::evaluator::HostListenerArgsError::EntryNotString(index)) => {
+                    format!("Failed to resolve @HostListener.args at position {index} to a string")
+                }
+            };
+            push_error(
+                diagnostics,
+                file_path,
+                converter,
+                crate::ErrorCode::VALUE_HAS_WRONG_TYPE,
+                args.span,
+                message,
+            );
         }
     }
 
@@ -3258,6 +3532,18 @@ impl ClassData {
         converter: &crate::utils::Utf8ToUtf16,
         diagnostics: &mut Vec<crate::NgDiagnostic>,
     ) {
+        let preserve_whitespaces = c.preserve_whitespaces.as_ref().map(Resolved::get_optional);
+        if let (Some(span), Some(None)) = (c.preserve_whitespaces_span, preserve_whitespaces) {
+            push_error(
+                diagnostics,
+                file_path,
+                converter,
+                crate::ErrorCode::VALUE_HAS_WRONG_TYPE,
+                span,
+                "preserveWhitespaces must be a boolean".to_string(),
+            );
+        }
+
         if let Some(span) = c.template_url_span {
             // `template_url` is only populated when the evaluated value is a string, so a
             // present property with no `UrlData` is ngtsc's "templateUrl must be a string"
@@ -3682,6 +3968,7 @@ fn push_warning(
 /// rather than panicking or emitting an expression that prints as nothing.
 fn host_metadata_wire(
     host: crate::evaluator::HostMetadata,
+    directive: &DirectiveData,
     source_text: &str,
     converter: &crate::utils::Utf8ToUtf16,
 ) -> Vec<crate::types::metadata::HostMetadataEntry> {
@@ -3697,6 +3984,12 @@ fn host_metadata_wire(
                         Some(crate::types::metadata::SpanMetadata::new(span, converter)),
                     ),
                     _ => continue,
+                }
+            }
+            crate::evaluator::HostMetadataValue::ForeignDynamic { file, span } => {
+                match directive.foreign_host_expression(file, span) {
+                    Some(text) => (None, Some(text.to_string()), None),
+                    None => continue,
                 }
             }
         };
@@ -3990,7 +4283,7 @@ impl HostListenerData {
                 .cloned()
                 .map(|arg| arg.into_wire(source_text, converter))
                 .collect(),
-            runtime_args: self.runtime_args.clone(),
+            runtime_args: self.runtime_args(),
             decorator_span: crate::types::metadata::SpanMetadata::new(
                 self.decorator_span,
                 converter,
@@ -4496,11 +4789,19 @@ impl ClassData {
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
             class_name: self.class_name.clone(),
             r#ref: class_ref,
-            constructor_params: self.constructor_params.clone(),
+            constructor_params: self
+                .constructor_params
+                .as_ref()
+                .map(|params| params.iter().map(|p| p.to_wire(cx.converter)).collect()),
             member_decorators: if self.member_decorators.is_empty() {
                 None
             } else {
-                Some(self.member_decorators.clone())
+                Some(
+                    self.member_decorators
+                        .iter()
+                        .map(|m| m.to_wire(cx.converter))
+                        .collect(),
+                )
             },
             later_declaration_references: self
                 .later_declaration_references
@@ -5021,7 +5322,7 @@ impl ClassData {
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
             host_metadata: self
                 .read_optional_field(d.host_expr.as_deref(), cx, "directive.host")?
-                .map(|host| host_metadata_wire(host, cx.source_text, cx.converter)),
+                .map(|host| host_metadata_wire(host, d, cx.source_text, cx.converter)),
             host_directives: self.to_wire_host_directives(d, cx),
             resolved_host_directives: d.resolved_host_directives.as_ref().map(|hds| {
                 hds.iter()
@@ -5290,7 +5591,7 @@ impl ClassData {
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),
             host_metadata: self
                 .read_optional_field(c.directive.host_expr.as_deref(), cx, "component.host")?
-                .map(|host| host_metadata_wire(host, cx.source_text, cx.converter)),
+                .map(|host| host_metadata_wire(host, &c.directive, cx.source_text, cx.converter)),
             host_directives: self.to_wire_host_directives(&c.directive, cx),
             providers_span: c
                 .directive
@@ -5302,7 +5603,11 @@ impl ClassData {
             change_detection,
             change_detection_value,
             change_detection_span,
-            preserve_whitespaces: c.preserve_whitespaces,
+            preserve_whitespaces: self.read_optional_field(
+                c.preserve_whitespaces.as_ref(),
+                cx,
+                "component.preserve_whitespaces",
+            )?,
             animations_span: c
                 .animations_span
                 .map(|s| crate::types::metadata::SpanMetadata::new(s, cx.converter)),

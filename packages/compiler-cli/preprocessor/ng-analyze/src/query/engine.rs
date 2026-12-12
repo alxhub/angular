@@ -432,6 +432,12 @@ impl QueryEngine {
         }
     }
 
+    /// The strategy that projects references into a consuming file (the `ReferenceEmitStrategy`
+    /// a [`crate::analyzer::WireContext`] is built with).
+    pub fn reference_strategy(&self) -> &dyn crate::analyzer::import_emit::ReferenceEmitStrategy {
+        &*self.reference_strategy
+    }
+
     pub fn lookup_path(&self, id: FileId) -> PathBuf {
         self.interner.lookup_path(id)
     }
@@ -633,9 +639,14 @@ impl QueryEngine {
         })
     }
 
+    /// Access the underlying [`crate::host::AnalysisHost`].
+    pub fn host(&self) -> &Arc<dyn crate::host::AnalysisHost> {
+        &self.host
+    }
+
     /// Return the already-loaded source text for `file_id` from [`QueryKey::ParseFile`], if a
     /// completed parse with `loaded == true` is currently cached.
-    pub(crate) fn cached_parsed_source(&self, file_id: FileId) -> Option<String> {
+    pub fn cached_parsed_source(&self, file_id: FileId) -> Option<String> {
         let shared = self.cache.get(&QueryKey::ParseFile(file_id))?;
         let cached = shared.now_or_never()?;
         let QueryValue::ParsedFile(parsed) = &*cached.value else {
@@ -1676,6 +1687,29 @@ impl QueryEngine {
         self.block_on_query(QueryContext::new(self.clone()).parse_file(file_id))
     }
 
+    /// Resolve a component resource ID through [`crate::host::AnalysisHost::resolve_resource`]
+    /// without triggering a follow-up [`crate::host::AnalysisHost::load`] (used by
+    /// `externalRuntimeStyles` where only the resolved stylesheet URL/ID is needed).
+    pub async fn resolve_resource_id(
+        self: &Arc<Self>,
+        containing_file: &str,
+        url: &str,
+        kind: crate::host::ResourceKind,
+    ) -> Result<Option<crate::host::ResolvedResourceId>, crate::host::HostError> {
+        let containing = self
+            .get_virtual_if_interned(containing_file)
+            .or_else(|| self.get_interned_file_id(Path::new(containing_file)))
+            .map(|id| self.lookup_id(id))
+            .unwrap_or_else(|| crate::host::ModuleId::from(containing_file));
+        let resolved = self.host.resolve_resource(&containing, url, kind).await?;
+        if let Some(ref res) = resolved {
+            if res.id_kind == crate::host::IdKind::Virtual {
+                self.resource_registry.remember_virtual_resource(&res.id);
+            }
+        }
+        Ok(resolved)
+    }
+
     /// Resolve and load a component resource through [`crate::host::AnalysisHost`].
     pub async fn read_resource(
         self: &Arc<Self>,
@@ -1891,6 +1925,7 @@ impl QueryEngine {
                 type_only_exports: Vec::new(),
                 resolved_dependencies: Vec::new(),
                 dynamic_dependencies: Vec::new(),
+                typescript_dependencies: Vec::new(),
                 class_index: Arc::new(class_index),
                 symbol_index: Arc::new(symbol_index),
                 di_facts: Arc::new(crate::analyzer::di_facts::index_di_facts(result.di_facts)),
@@ -1954,17 +1989,20 @@ impl QueryEngine {
 
         let resolve_ts_sources = |requests: Vec<crate::host::ResolveRequest>| {
             futures::future::join_all(requests.into_iter().map(|req| async move {
+                let specifier = req.specifier.clone();
                 let Ok(Some((target_id, resolved))) = ctx.resolve_request(file_id, req).await
                 else {
-                    return None;
+                    return (specifier, None);
                 };
                 if resolved.external {
-                    return None;
+                    return (specifier, None);
                 }
-                ctx.effective_or_parsed_format(target_id)
+                let path = ctx
+                    .effective_or_parsed_format(target_id)
                     .await
                     .is_some_and(crate::host::ModuleFormat::is_ts_source)
-                    .then(|| self.lookup_path(target_id))
+                    .then(|| self.lookup_path(target_id));
+                (specifier, path)
             }))
         };
 
@@ -1979,8 +2017,27 @@ impl QueryEngine {
             resolve_ts_sources(dynamic_requests),
         )
         .await;
-        let resolved_dependencies: Vec<PathBuf> = static_resolved.into_iter().flatten().collect();
-        let dynamic_dependencies: Vec<PathBuf> = dynamic_resolved.into_iter().flatten().collect();
+        let mut resolved_by_specifier: HashMap<&str, &PathBuf> = HashMap::new();
+        for (spec, path) in static_resolved.iter().chain(dynamic_resolved.iter()) {
+            if let Some(path) = path {
+                resolved_by_specifier
+                    .entry(spec.as_str())
+                    .or_insert(path);
+            }
+        }
+        let typescript_dependencies: Vec<PathBuf> = analysis
+            .typescript_import_specifiers
+            .iter()
+            .filter_map(|spec| resolved_by_specifier.get(spec.as_str()).map(|p| (*p).clone()))
+            .collect();
+        let resolved_dependencies: Vec<PathBuf> = static_resolved
+            .into_iter()
+            .filter_map(|(_, p)| p)
+            .collect();
+        let dynamic_dependencies: Vec<PathBuf> = dynamic_resolved
+            .into_iter()
+            .filter_map(|(_, p)| p)
+            .collect();
 
         if analysis.classes.iter().any(|cls| {
             cls.as_component().is_some_and(|c| {
@@ -2011,6 +2068,7 @@ impl QueryEngine {
             type_only_exports: analysis.type_only_exports,
             resolved_dependencies,
             dynamic_dependencies,
+            typescript_dependencies,
             class_index: Arc::new(class_index),
             symbol_index: Arc::new(symbol_index),
             di_facts: Arc::new(crate::analyzer::di_facts::index_di_facts(analysis.di_facts)),
@@ -2117,28 +2175,7 @@ impl QueryEngine {
             (semantic_res.to_wire(&cx), chunk_info)
         } else {
             let syntax = ctx.analyze_file_syntax(file_id).await;
-            let mut syntax_res = (*syntax).clone();
-            // ngtsc's local compilation still evaluates imported constants for `selector`,
-            // `exportAs`, `template`, `styles`, `templateUrl`, `styleUrl(s)`, and host
-            // bindings/listeners; only scope resolution is off.
-            for class in &mut syntax_res.classes {
-                class.complete_selector(ctx).await;
-                class.complete_styles(ctx).await;
-                class.complete_local_compilation_constants(ctx).await;
-                class.complete_resource_urls(ctx).await;
-                // `isolated_imports`/`isolated_exports` are only consumed under
-                // `emitDeclarationOnly` (`R3NgModuleMetadataKind.Isolated`); completing them in
-                // regular local mode would parse external `.d.ts` files referenced from
-                // `@NgModule.imports`/`exports`.
-                if self.emit_declaration_only {
-                    class.complete_isolated_type_tuples(ctx).await;
-                }
-            }
-            if self.generate_extra_imports_in_local_mode {
-                self.populate_local_compilation_extra_imports(&mut syntax_res, ctx)
-                    .await;
-            }
-            syntax_res.validate(self.validation_context(crate::analyzer::WireMode::Syntax));
+            let syntax_res = self.complete_local_analysis((*syntax).clone(), ctx).await;
             let chunk_info = if self.generate_extra_imports_in_local_mode {
                 crate::compiler::analyzer::extract_chunk_info(&syntax_res, self, ctx).await
             } else {
@@ -2437,6 +2474,82 @@ impl QueryEngine {
     /// Populate local-compilation side-effect imports for NgModule-declared classes in
     /// `local_result` (mirroring ngtsc's `LocalCompilationExtraImportsTracker`).
     ///
+    /// The local (non-optimized) pipeline's analysis of a file, completed from its
+    /// `AnalyzeFileSyntax` result: what the plain pipeline projects to the wire, and what a
+    /// local-mode emit compiles from.
+    pub async fn complete_local_analysis(
+        self: &Arc<Self>,
+        mut syntax_res: FileData,
+        ctx: &QueryContext,
+    ) -> FileData {
+        // ngtsc's local compilation still evaluates imported constants for `selector`,
+        // `exportAs`, `template`, `styles`, `templateUrl`, `styleUrl(s)`, and host
+        // bindings/listeners; only scope resolution is off.
+        for class in &mut syntax_res.classes {
+            class.complete_selector(ctx).await;
+            class.complete_styles(ctx).await;
+            class.complete_local_compilation_constants(ctx).await;
+            class.complete_resource_urls(ctx).await;
+            // `isolated_imports`/`isolated_exports` are only consumed under
+            // `emitDeclarationOnly` (`R3NgModuleMetadataKind.Isolated`); completing them in
+            // regular local mode would parse external `.d.ts` files referenced from
+            // `@NgModule.imports`/`exports`.
+            if self.emit_declaration_only {
+                class.complete_isolated_type_tuples(ctx).await;
+            }
+        }
+        if self.generate_extra_imports_in_local_mode {
+            self.populate_local_compilation_extra_imports(&mut syntax_res, ctx)
+                .await;
+        }
+        syntax_res.validate(self.validation_context(crate::analyzer::WireMode::Syntax));
+        syntax_res
+    }
+
+    /// The program's files in the order TypeScript's `Program.getSourceFiles()` lists them, which
+    /// is the order ngtsc analyzes classes in (and so, for example, the order xi18n extracts
+    /// messages in): each root in tsconfig order, depth first, a file listed after the files it
+    /// imports (`findSourceFile` pushes a file once `processImportedModules` returns). A file
+    /// already being processed is not entered again, so import cycles end where they close. The
+    /// imports are followed in TypeScript's order (`FileData::typescript_dependencies`).
+    pub fn program_files_in_typescript_order_blocking(self: &Arc<Self>) -> Vec<PathBuf> {
+        let roots: Vec<PathBuf> = self.entrypoints.read().unwrap().clone();
+        let ctx = QueryContext::new(self.clone());
+        let dependencies_of = |file_id: FileId| -> Vec<FileId> {
+            let syntax = self.block_on_query(ctx.analyze_file_syntax(file_id));
+            syntax
+                .typescript_dependencies
+                .iter()
+                .map(|dep| self.intern_path(dep))
+                .collect()
+        };
+
+        let mut seen: HashSet<FileId> = HashSet::new();
+        let mut order: Vec<FileId> = Vec::new();
+        for root in roots {
+            let root = self.intern_path(root);
+            if !seen.insert(root) {
+                continue;
+            }
+            // An explicit stack of (file, its dependencies, next dependency to enter), as the
+            // import chains of a large program are deeper than the native stack allows.
+            let mut stack = vec![(root, dependencies_of(root), 0usize)];
+            while let Some((file_id, deps, next)) = stack.last_mut() {
+                let Some(&dep) = deps.get(*next) else {
+                    order.push(*file_id);
+                    stack.pop();
+                    continue;
+                };
+                *next += 1;
+                if seen.insert(dep) {
+                    let dep_deps = dependencies_of(dep);
+                    stack.push((dep, dep_deps, 0));
+                }
+            }
+        }
+        order.into_iter().map(|id| self.lookup_path(id)).collect()
+    }
+
     /// Global extra imports are entrypoint `@NgModule.imports` entries that resolve outside the
     /// compilation unit: ngtsc's `DynamicValue` entries, here `IncompleteDep::Reference` holes plus
     /// the `parsed_imports` fallback. Entries resolving into the unit are skipped (the NgModule

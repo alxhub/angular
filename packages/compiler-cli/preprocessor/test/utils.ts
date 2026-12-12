@@ -507,6 +507,7 @@ export async function runPipeline(
       options.templateParseOptions?.['externalRuntimeStyles'],
     rootDir,
     complianceMode: options.complianceMode,
+    enableHmr: tsconfigOptions._enableHmr,
     workspaceName,
     rootDirs,
   });

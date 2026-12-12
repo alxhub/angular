@@ -37,6 +37,7 @@ ts_project(
         "//:node_modules/@types/node",
         "//:node_modules/magic-string",
         "//packages/compiler",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:wasm",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
         "//packages/compiler-cli/private:hybrid_preprocessor",
     ],
@@ -56,6 +57,7 @@ npm_package(
     srcs = [
         "package.json",
         ":preprocessor",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:wasm",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
     ],
     package = "@angular/compiler-cli/preprocessor",

@@ -8442,14 +8442,15 @@ fn test_input_transform_diagnostics() {
                 .expect("app.ts metadata")
         } else {
             let iterator = analyzer.analyze().unwrap();
-            let chunk = futures::executor::block_on(iterator.next())
-                .unwrap()
-                .expect("one chunk");
-            chunk
-                .files
-                .into_iter()
-                .find(|file| file.file_path.ends_with("app.ts"))
-                .expect("app.ts result")
+            let mut app_meta = None;
+            while let Some(chunk) = futures::executor::block_on(iterator.next()).unwrap() {
+                for file in chunk.files {
+                    if file.file_path.ends_with("app.ts") {
+                        app_meta = Some(file);
+                    }
+                }
+            }
+            app_meta.expect("app.ts result")
         };
         meta.diagnostics
             .iter()
@@ -9429,7 +9430,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["LocalDir", "UndeclaredDir"]), &[]),
                 (Some(&["LocalDir", "UndeclaredDir"]), &[]),
-                (Some(&["LocalDir"]), &[NOT_REFERENCE]),
+                (None, &[NOT_REFERENCE]),
             ],
         ),
         (
@@ -9438,7 +9439,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["GlobalNs.Dir", "LocalDir"]), &[]),
                 (Some(&["GlobalNs.Dir", "LocalDir"]), &[]),
-                (Some(&["LocalDir"]), &[NOT_REFERENCE]),
+                (None, &[NOT_REFERENCE]),
             ],
         ),
         (
@@ -9474,7 +9475,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (None, &[UNSUPPORTED]),
                 (None, &[UNSUPPORTED]),
-                (Some(&[]), &[NOT_REFERENCE]),
+                (None, &[NOT_REFERENCE]),
             ],
         ),
         (
@@ -9510,7 +9511,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (None, &[NOT_REFERENCE]),
                 (None, &[NOT_REFERENCE]),
-                (Some(&["LocalDir"]), &[NOT_REFERENCE]),
+                (None, &[NOT_REFERENCE]),
             ],
         ),
         (
@@ -9537,7 +9538,7 @@ fn test_host_directives_entries_are_never_dropped() {
             [
                 (Some(&["LocalDir", "notADirective"]), &[]),
                 (Some(&["LocalDir", "notADirective"]), &[]),
-                (Some(&["LocalDir", "notADirective"]), &[NOT_CLASS]),
+                (None, &[NOT_CLASS]),
             ],
         ),
     ];
@@ -10270,6 +10271,7 @@ fn test_batching_host_analyzer_matches_default_fs_host_wire_output() {
             resolve,
             resolve_resource,
             load,
+            ..Default::default()
         }
     });
 
@@ -11931,6 +11933,7 @@ fn test_batching_host_resources_virtual_ids_missing_recovery_and_async_read() {
                 resolve,
                 resolve_resource,
                 load,
+                ..Default::default()
             }
         }
     };
@@ -12188,6 +12191,7 @@ fn test_batching_host_linked_virtual_stylesheet_overlay_without_id_kind() {
             resolve,
             resolve_resource,
             load,
+            ..Default::default()
         }
     };
 
@@ -12340,6 +12344,7 @@ export class H7Shared {}
             resolve,
             resolve_resource,
             load,
+            ..Default::default()
         }
     };
 

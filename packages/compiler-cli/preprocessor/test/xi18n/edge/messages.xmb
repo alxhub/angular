@@ -1,0 +1,44 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE messagebundle [
+<!ELEMENT messagebundle (msg)*>
+<!ATTLIST messagebundle class CDATA #IMPLIED>
+
+<!ELEMENT msg (#PCDATA|ph|source)*>
+<!ATTLIST msg id CDATA #IMPLIED>
+<!ATTLIST msg seq CDATA #IMPLIED>
+<!ATTLIST msg name CDATA #IMPLIED>
+<!ATTLIST msg desc CDATA #IMPLIED>
+<!ATTLIST msg meaning CDATA #IMPLIED>
+<!ATTLIST msg obsolete (obsolete) #IMPLIED>
+<!ATTLIST msg xml:space (default|preserve) "default">
+<!ATTLIST msg is_hidden CDATA #IMPLIED>
+
+<!ELEMENT source (#PCDATA)>
+
+<!ELEMENT ph (#PCDATA|ex)*>
+<!ATTLIST ph name CDATA #REQUIRED>
+
+<!ELEMENT ex (#PCDATA)>
+]>
+<messagebundle handler="angular">
+  <msg id="123"><source>src/b.ts:1</source>Numeric custom id again</msg>
+  <msg id="6384035544694874883"><source>src/lazy.ts:1</source>Lazy component</msg>
+  <msg id="1292106382003946156" meaning="meaning only"><source>src/a.ts:1</source>Meaning with empty description</msg>
+  <msg id="2385096415055696211" desc="description only"><source>src/a.ts:2</source>Description only</msg>
+  <msg id="id1@@id2" desc="b|c" meaning="a"><source>src/a.ts:3</source>Many separators</msg>
+  <msg id="spaced-id" desc="  spaced "><source>src/a.ts:4</source>Spaced meta</msg>
+  <msg id="1305310653101446964"><source>src/a.ts:5</source>{VAR_PLURAL, plural, =0 {zero} =1 {one} other {more} }</msg>
+  <msg id="2706719507586614514"><source>src/a.ts:6</source><ph name="ICU"><ex>{count, select, a {...} other {...}}</ex>{count, select, a {...} other {...}}</ph></msg>
+  <msg id="984809529796920345"><source>src/a.ts:8</source>Template content <ph name="START_TAG_SPAN"><ex>&lt;span&gt;</ex>&lt;span&gt;</ph>x<ph name="CLOSE_TAG_SPAN"><ex>&lt;/span&gt;</ex>&lt;/span&gt;</ph></msg>
+  <msg id="5591663698273096454"><source>src/a.ts:8</source>attr in section</msg>
+  <msg id="1584594869838334479"><source>src/a.ts:9</source>case one</msg>
+  <msg id="6855462350544488601"><source>src/a.ts:9</source>default</msg>
+  <msg id="7658622821426501891"><source>src/a.ts:10</source>deferred</msg>
+  <msg id="2861068616736202111"><source>src/a.ts:10</source>placeholder</msg>
+  <msg id="7592401202627111042"><source>src/a.ts:11</source> <ph name="START_BLOCK_CASE"><ex>@case</ex>@case</ph> one <ph name="CLOSE_BLOCK_CASE"><ex>}</ex>}</ph> <ph name="START_BLOCK_DEFAULT"><ex>@default</ex>@default</ph> other <ph name="CLOSE_BLOCK_DEFAULT"><ex>}</ex>}</ph> </msg>
+  <msg id="8647032688995937366"><source>src/a.ts:12</source>Text <ph name="HORIZONTAL_RULE"><ex>&lt;hr&gt;</ex>&lt;hr&gt;</ph> after rule <ph name="TAG_IMG"><ex>&lt;img&gt;</ex>&lt;img&gt;</ph> <ph name="LINE_BREAK"><ex>&lt;br&gt;</ex>&lt;br&gt;</ph> end</msg>
+  <msg id="2611040062531472051"><source>src/a.ts:13</source>Custom element <ph name="START_TAG_MY_CHILD"><ex>&lt;my-child&gt;</ex>&lt;my-child&gt;</ph>child<ph name="CLOSE_TAG_MY_CHILD"><ex>&lt;/my-child&gt;</ex>&lt;/my-child&gt;</ph></msg>
+  <msg id="7670608313785456296"><source>src/a.ts:14</source><ph name="INTERPOLATION"><ex>{{ a }}</ex>{{ a }}</ph><ph name="INTERPOLATION"><ex>{{ a }}</ex>{{ a }}</ph><ph name="INTERPOLATION_1"><ex>{{ b }}</ex>{{ b }}</ph></msg>
+  <msg id="6973165483154915538"><source>src/b.ts:1</source><ph name="START_TAG_SPAN"><ex>&lt;span&gt;</ex>&lt;span&gt;</ph>Inner<ph name="CLOSE_TAG_SPAN"><ex>&lt;/span&gt;</ex>&lt;/span&gt;</ph></msg>
+  <msg id="398503591683451968"><source>src/b.ts:1</source>Attr inside</msg>
+</messagebundle>

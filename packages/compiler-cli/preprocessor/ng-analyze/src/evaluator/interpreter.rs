@@ -429,6 +429,12 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
             TSType::TSTypeOperatorType(op) if op.operator == TSTypeOperatorOperator::Readonly => {
                 self.visit_type(&op.type_annotation, scope)
             }
+            TSType::TSParenthesizedType(parenthesized) => {
+                self.visit_type(&parenthesized.type_annotation, scope)
+            }
+            TSType::TSIntersectionType(intersection) => {
+                self.visit_intersection_type(intersection, scope)
+            }
             TSType::TSLiteralType(literal) => self.visit_literal_type(literal, scope),
             TSType::TSNullKeyword(_) => ResolvedValue::Null,
             TSType::TSNeverKeyword(_) => ResolvedValue::Array(Vec::new()),
@@ -440,6 +446,29 @@ impl<'a, 'e, 'i> Interpreter<'a, 'e, 'i> {
             }
             _ => self.dynamic(ts_type.span(), DynamicReason::UnsupportedSyntax),
         }
+    }
+
+    /// The first member of `A & B & …` that evaluates to something other than a dynamic value or
+    /// a reference to a variable — for a mixin base such as `typeof Base & Constructor<Mixin>`,
+    /// the class. Mirrors `visitIntersectionType` in `ngtsc/partial_evaluator/src/interpreter.ts`.
+    fn visit_intersection_type(
+        &self,
+        intersection: &oxc_ast::ast::TSIntersectionType<'a>,
+        scope: &Scope,
+    ) -> ResolvedValue {
+        for member in &intersection.types {
+            match self.visit_type(member, scope) {
+                ResolvedValue::Dynamic(_) => {}
+                ResolvedValue::Reference(r) if r.kind == DeclKind::Variable => {}
+                // Whether a pending member is skipped depends on what it resolves to, so the
+                // whole intersection waits for it and re-runs once it is filled.
+                hole @ ResolvedValue::Incomplete(_) => {
+                    return self.propagate_failure(intersection.span, hole);
+                }
+                result => return result,
+            }
+        }
+        self.dynamic(intersection.span, DynamicReason::UnsupportedSyntax)
     }
 
     fn visit_import_type(

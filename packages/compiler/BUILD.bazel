@@ -25,6 +25,7 @@ ng_package(
     package = "@angular/compiler",
     side_effect_entry_points = [
         "@angular/compiler",
+        "@angular/compiler/jit",
     ],
     tags = [
         "release-with-framework",
@@ -44,6 +45,7 @@ ng_package(
     deps = [
         ":compiler",
         "//packages/compiler/indexing",
+        "//packages/compiler/jit",
     ],
 )
 
