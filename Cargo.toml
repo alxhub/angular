@@ -1,5 +1,13 @@
 [workspace]
 members = [
     "packages/compiler-cli/preprocessor/ng-analyze",
+    "packages/compiler-cli/preprocessor/crates/ng-template-parser",
+    "packages/compiler-cli/preprocessor/crates/ng-template-pipeline",
+    "packages/compiler-cli/preprocessor/crates/ng-shadow-css",
+    "packages/compiler-cli/preprocessor/crates/ng-jit-wasm",
+    "packages/compiler-cli/preprocessor/crates/ng-typecheck",
+    "packages/compiler-cli/preprocessor/crates/ng-transform",
+    "packages/compiler-cli/preprocessor/crates/ngrsc",
+    "packages/compiler-cli/preprocessor/crates/ng-ls",
 ]
 resolver = "3"

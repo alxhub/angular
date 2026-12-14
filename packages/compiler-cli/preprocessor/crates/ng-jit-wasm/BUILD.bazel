@@ -1,0 +1,67 @@
+load("@aspect_rules_js//js:defs.bzl", "js_binary")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_shared_library", "rust_test")
+load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
+load("//tools:defaults.bzl", "js_run_binary")
+
+package(default_visibility = ["//visibility:public"])
+
+_DEPS = [
+    "//packages/compiler-cli/preprocessor/crates/ng-shadow-css:ng_shadow_css",
+    "//packages/compiler-cli/preprocessor/crates/ng-template-parser:ng_template_parser",
+    "//packages/compiler-cli/preprocessor/crates/ng-template-pipeline:ng_template_pipeline",
+    "@crates//:serde",
+    "@crates//:serde_json",
+]
+
+rust_shared_library(
+    name = "ng_jit_wasm_lib",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "ng_jit_wasm",
+    edition = "2021",
+    rustc_flags = [
+        "-C",
+        "opt-level=z",
+        "-C",
+        "codegen-units=1",
+        "-C",
+        "strip=symbols",
+    ],
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+    deps = _DEPS + [
+        "@crates//:wasm-bindgen",
+    ],
+)
+
+rust_wasm_bindgen(
+    name = "ng_jit_wasm_web",
+    target = "web",
+    wasm_file = ":ng_jit_wasm_lib",
+)
+
+js_binary(
+    name = "bundle_wasm_bin",
+    entry_point = "bundle_wasm.mjs",
+)
+
+js_run_binary(
+    name = "ng_jit_wasm_embedded",
+    srcs = [":ng_jit_wasm_web"],
+    outs = ["ng_jit_wasm_embedded.ts"],
+    args = [
+        "$(rootpath ng_jit_wasm_embedded.ts)",
+        "$(rootpaths :ng_jit_wasm_web)",
+    ],
+    tool = ":bundle_wasm_bin",
+)
+
+rust_library(
+    name = "ng_jit_wasm",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = _DEPS,
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_jit_wasm",
+)

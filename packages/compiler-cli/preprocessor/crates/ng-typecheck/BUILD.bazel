@@ -1,0 +1,36 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "ng_typecheck",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = [
+        "//packages/compiler-cli/preprocessor/crates/ng-template-parser:ng_template_parser",
+        "@crates//:indexmap",
+    ],
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_typecheck",
+    deps = [
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:ng_transform",
+        "@crates//:regex",
+    ],
+)
+
+rust_test(
+    name = "typecheck_test",
+    srcs = glob(["tests/typecheck/**/*.rs"]),
+    crate_root = "tests/typecheck/main.rs",
+    edition = "2021",
+    deps = [
+        ":ng_typecheck",
+        "//packages/compiler-cli/preprocessor/crates/ng-template-parser:ng_template_parser",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:ng_transform",
+        "@crates//:indexmap",
+        "@crates//:regex",
+    ],
+)

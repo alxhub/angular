@@ -1087,5 +1087,9 @@ function convertDeclareInjectorFacadeToMetadata(
 
 export function publishFacade(global: any) {
   const ng: ExportedCompilerFacade = global.ng || (global.ng = {});
+  // Preserve an already-published WebAssembly JIT facade (`@angular/compiler/jit`) if loaded first.
+  if ((ng.ɵcompilerFacade as any)?.ɵisWasmCompilerFacade === true) {
+    return;
+  }
   ng.ɵcompilerFacade = new CompilerFacadeImpl();
 }

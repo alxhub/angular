@@ -1,0 +1,32 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+_DEPS = [
+    "@crates//:fancy-regex",
+]
+
+_DEV_DEPS = [
+    "@crates//:regex",
+]
+
+rust_library(
+    name = "ng_shadow_css",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = _DEPS,
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_shadow_css",
+    deps = _DEV_DEPS,
+)
+
+rust_test(
+    name = "shadow_css_test",
+    srcs = glob(["tests/shadow_css/**/*.rs"]),
+    crate_root = "tests/shadow_css/main.rs",
+    edition = "2021",
+    deps = [":ng_shadow_css"] + _DEPS + _DEV_DEPS,
+)

@@ -1,4 +1,4 @@
-load("//tools:defaults.bzl", "angular_jasmine_test", "ng_project", "ng_web_test_suite", "ts_project")
+load("//tools:defaults.bzl", "angular_jasmine_test", "jasmine_test", "ng_project", "ng_web_test_suite", "ts_project")
 
 package(default_visibility = ["//visibility:private"])
 
@@ -61,6 +61,19 @@ angular_jasmine_test(
     data = [
         ":acceptance_lib",
         ":forward_ref_test_lib",
+    ],
+)
+
+jasmine_test(
+    name = "acceptance_jit_wasm",
+    data = [
+        ":acceptance_lib",
+        ":forward_ref_test_lib",
+        "//tools/testing:node_jit_wasm",
+        "//tools/testing:node_jit_wasm_tests.init.mjs",
+    ],
+    fixed_args = [
+        "--require=$$JS_BINARY__RUNFILES/$(rlocationpath //tools/testing:node_jit_wasm_tests.init.mjs)",
     ],
 )
 

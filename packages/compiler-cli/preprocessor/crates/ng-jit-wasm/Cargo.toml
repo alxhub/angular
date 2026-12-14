@@ -1,0 +1,17 @@
+[package]
+name = "ng-jit-wasm"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+ng-shadow-css = { path = "../ng-shadow-css" }
+ng-template-parser = { path = "../ng-template-parser" }
+ng-template-pipeline = { path = "../ng-template-pipeline" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+wasm-bindgen = "=0.2.121"

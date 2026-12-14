@@ -1,0 +1,37 @@
+[package]
+name = "ngrsc"
+version = "0.1.0"
+edition = "2021"
+
+[lib]
+name = "ngrsc_lib"
+path = "src/lib.rs"
+
+[[bin]]
+name = "ngrsc"
+path = "src/main.rs"
+
+[[bin]]
+name = "ng-xi18n"
+path = "src/bin/ng_xi18n.rs"
+
+[dependencies]
+ng-transform = { path = "../ng-transform" }
+ng-template-pipeline = { path = "../ng-template-pipeline" }
+ng-template-parser = { path = "../ng-template-parser" }
+ng-analyze = { path = "../../ng-analyze" }
+ng-typecheck = { path = "../ng-typecheck" }
+oxc_allocator = "0.144.0"
+oxc_parser = "0.144.0"
+oxc_ast = "0.144.0"
+oxc_codegen = "0.144.0"
+oxc_span = "0.144.0"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+json-strip-comments = "3.1.2"
+pathdiff = "0.2"
+
+[dev-dependencies]
+oxc_ast_visit = "0.144.0"
+oxc_syntax = "0.144.0"
+

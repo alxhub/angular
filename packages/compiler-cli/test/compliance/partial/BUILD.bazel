@@ -43,6 +43,7 @@ jasmine_test(
     name = "partial_ngp",
     data = [
         ":test_lib",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:wasm",
         "//packages/compiler-cli/preprocessor/ng-analyze:wasm",
         "//packages/compiler-cli/test/compliance/test_cases",
         "//packages/core:npm_package",

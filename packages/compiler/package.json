@@ -19,6 +19,7 @@
     "packageGroup": "NG_UPDATE_PACKAGE_GROUP"
   },
   "sideEffects": [
-    "./fesm2022/compiler.mjs"
+    "./fesm2022/compiler.mjs",
+    "./fesm2022/jit.mjs"
   ]
 }

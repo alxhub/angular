@@ -1,0 +1,99 @@
+load("@aspect_rules_js//js:defs.bzl", "js_library")
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_shared_library", "rust_test")
+load("@rules_rust_wasm_bindgen//:defs.bzl", "rust_wasm_bindgen")
+load("//tools:defaults.bzl", "copy_to_bin")
+
+package(default_visibility = ["//visibility:public"])
+
+_DEPS = [
+    "//packages/compiler-cli/preprocessor/crates/ng-template-parser:ng_template_parser",
+    "//packages/compiler-cli/preprocessor/crates/ng-template-pipeline:ng_template_pipeline",
+    "//packages/compiler-cli/preprocessor/crates/ng-shadow-css:ng_shadow_css",
+    "//packages/compiler-cli/preprocessor/crates/ng-typecheck:ng_typecheck",
+    "//packages/compiler-cli/preprocessor/ng-analyze:ng_analyze",
+    "@crates//:fancy-regex",
+    "@crates//:futures",
+    "@crates//:indexmap",
+    "@crates//:json-strip-comments",
+    "@crates//:oxc_allocator",
+    "@crates//:oxc_ast",
+    "@crates//:oxc_parser",
+    "@crates//:oxc_resolver",
+    "@crates//:oxc_semantic",
+    "@crates//:oxc_span",
+    "@crates//:oxc_syntax",
+    "@crates//:pathdiff",
+    "@crates//:serde",
+    "@crates//:serde_json",
+]
+
+_DEV_DEPS = [
+    "@crates//:oxc_codegen",
+    "@crates//:regex",
+]
+
+rust_shared_library(
+    name = "ng_transform_wasm_lib",
+    srcs = glob(["src/**/*.rs"]),
+    crate_name = "ng_transform",
+    edition = "2021",
+    target_compatible_with = ["@platforms//cpu:wasm32"],
+    deps = _DEPS + [
+        "@crates//:js-sys",
+        "@crates//:wasm-bindgen",
+    ],
+)
+
+rust_wasm_bindgen(
+    name = "ng_transform_wasm",
+    target = "nodejs",
+    wasm_file = ":ng_transform_wasm_lib",
+)
+
+copy_to_bin(
+    name = "package_json",
+    srcs = ["package.json"],
+)
+
+js_library(
+    name = "wasm",
+    srcs = [
+        ":ng_transform_wasm",
+        ":package_json",
+    ],
+)
+
+rust_library(
+    name = "ng_transform",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = _DEPS,
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_transform",
+    deps = _DEV_DEPS,
+)
+
+rust_test(
+    name = "dependency_templates_tests",
+    srcs = ["tests/dependency_templates_tests.rs"],
+    edition = "2021",
+    deps = [":ng_transform"] + _DEPS + _DEV_DEPS,
+)
+
+rust_test(
+    name = "extended_diagnostics_tests",
+    srcs = ["tests/extended_diagnostics_tests.rs"],
+    edition = "2021",
+    deps = [":ng_transform"] + _DEPS + _DEV_DEPS,
+)
+
+rust_test(
+    name = "transform_tests",
+    srcs = ["tests/transform_tests.rs"],
+    data = ["//packages/compiler-cli/preprocessor/test:golden_fixtures"],
+    edition = "2021",
+    deps = [":ng_transform"] + _DEPS + _DEV_DEPS,
+)

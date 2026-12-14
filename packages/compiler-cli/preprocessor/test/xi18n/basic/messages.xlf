@@ -1,0 +1,192 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en" datatype="plaintext" original="ng2.template">
+    <body>
+      <trans-unit id="4efa3ed71197fe7b6826282bcb14735dffcb8433" datatype="html">
+        <source>
+  Hello, <x id="INTERPOLATION" equiv-text="{{ name }}"/>!
+  <x id="START_BOLD_TEXT" ctype="x-b" equiv-text="&lt;b&gt;"/>Welcome<x id="CLOSE_BOLD_TEXT" ctype="x-b" equiv-text="&lt;/b&gt;"/> to <x id="START_LINK" ctype="x-a" equiv-text="&lt;a&gt;"/>our site<x id="CLOSE_LINK" ctype="x-a" equiv-text="&lt;/a&gt;"/>.<x id="LINE_BREAK" ctype="lb" equiv-text="&lt;br/&gt;"/>
+</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+        <note priority="1" from="description">A greeting</note>
+        <note priority="1" from="meaning">greeting</note>
+      </trans-unit>
+      <trans-unit id="793b275150f459bdb909cf3d8fe2f96226099854" datatype="html">
+        <source>
+  The author is <x id="ICU" equiv-text="{gender, select, male {...} female {...} other {...}}"/>
+</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="eff74b75ab7364b6fa888f1cbfae901aaaf02295" datatype="html">
+        <source>{VAR_SELECT, select, male {male} female {female} other {other} }</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="f4a321eb6c64120e67126db0127ead66657b1931" datatype="html">
+        <source>Nested: <x id="ICU" equiv-text="{count, plural, =0 {...} other {...}}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="80a516768a54306ce937a4ff4915bfd51754dbd3" datatype="html">
+        <source>{VAR_PLURAL, plural, =0 {none} other {{VAR_SELECT, select, male {his} other {theirs} }} }</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5782cfcb30d9e2313752e7ea7e0264042c32be12" datatype="html">
+        <source>Container text with <x id="INTERPOLATION" equiv-text="{{ name | uppercase }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8d92d912e23ca327e72b883ab4a5752796e9e7c3" datatype="html">
+        <source>
+Block text <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;"/>inside<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>
+</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+        <note priority="1" from="description">block description</note>
+        <note priority="1" from="meaning">block meaning</note>
+      </trans-unit>
+      <trans-unit id="0ff35398a3cfc3f152dfa6a9d6f8ce26d3d443b4" datatype="html">
+        <source>
+  <x id="START_BLOCK_IF" ctype="x-if" equiv-text="@if"/>
+    Name is <x id="INTERPOLATION" equiv-text="{{ name }}"/>
+  <x id="CLOSE_BLOCK_IF" ctype="x-if" equiv-text="}"/> <x id="START_BLOCK_ELSE" ctype="x-else" equiv-text="@else"/>
+    No name
+  <x id="CLOSE_BLOCK_ELSE" ctype="x-else" equiv-text="}"/>
+  <x id="START_BLOCK_FOR" ctype="x-for" equiv-text="@for"/>
+    <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;"/><x id="INTERPOLATION_1" equiv-text="{{ item }}"/><x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/>
+  <x id="CLOSE_BLOCK_FOR" ctype="x-for" equiv-text="}"/>
+</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">18</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7a3feccc46c76bd7271d4164d8f5ae3202761572" datatype="html">
+        <source>Type here</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="inputLabel" datatype="html">
+        <source>Input label</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">29</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="ab2a7c56fda2ce7c520f4b5ee1e19bcef3a570a1" datatype="html">
+        <source><x id="CUSTOM_NAME" equiv-text="{{ a // i18n(ph=&quot;custom_name&quot;) }}"/> and <x id="INTERPOLATION" equiv-text="{{ b }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">33</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="850664c3be6ffe91a56f3cd06fcffa8ed35f1890" datatype="html">
+        <source>SVG text <x id="START_TAG_:SVG:TSPAN" ctype="x-:svg:tspan" equiv-text="&lt;:svg:tspan&gt;"/>span<x id="CLOSE_TAG_:SVG:TSPAN" ctype="x-:svg:tspan" equiv-text="&lt;/:svg:tspan&gt;"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">34</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="duplicateId" datatype="html">
+        <source>Shared</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">35</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/main.ts</context>
+          <context context-type="linenumber">7</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="e7ef8a18fb910ca82ddfcaccf14b9551db408ec8" datatype="html">
+        <source>Same text</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">36</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.html</context>
+          <context context-type="linenumber">37</context>
+        </context-group>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/list.component.ts</context>
+          <context context-type="linenumber">3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="f6b78ed9256f454a6e2df7865ef449783ae9057f" datatype="html">
+        <source>Hello, <x id="INTERPOLATION" equiv-text="{{ name }}"/>!</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+        <note priority="1" from="description">desc</note>
+        <note priority="1" from="meaning">meaning</note>
+      </trans-unit>
+      <trans-unit id="fbddbe93a1bcd91cd203793843f94d391f5165dc" datatype="html">
+        <source>Bold &amp; <x id="START_ITALIC_TEXT" ctype="x-i" equiv-text="&lt;i&gt;"/>italic<x id="CLOSE_ITALIC_TEXT" ctype="x-i" equiv-text="&lt;/i&gt;"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/greeting.component.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="33fc904eb5bcc35895813ad36f7ad7e322d97b0c" datatype="html">
+        <source>   Item   with   spaces   </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/list.component.ts</context>
+          <context context-type="linenumber">2</context>
+        </context-group>
+        <note priority="1" from="description">item</note>
+        <note priority="1" from="meaning">list</note>
+      </trans-unit>
+      <trans-unit id="introductionHeader" datatype="html">
+        <source>Hello i18n!</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/main.ts</context>
+          <context context-type="linenumber">2</context>
+        </context-group>
+        <note priority="1" from="description">An introduction header for this sample</note>
+        <note priority="1" from="meaning">site header</note>
+      </trans-unit>
+      <trans-unit id="d69f6b42305f49332026fef24b40227f02e34594" datatype="html">
+        <source>Updated <x id="ICU" equiv-text="{minutes, plural, =0 {...} =1 {...} other {...}}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/main.ts</context>
+          <context context-type="linenumber">3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5a134dee893586d02bffc9611056b9cadf9abfad" datatype="html">
+        <source>{VAR_PLURAL, plural, =0 {just now} =1 {one minute ago} other {<x id="INTERPOLATION" equiv-text="{{minutes}}"/> minutes ago} }</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/main.ts</context>
+          <context context-type="linenumber">3</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="701174153757adf13e7c24a248c8a873ac9f5193" datatype="html">
+        <source>Angular logo</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/main.ts</context>
+          <context context-type="linenumber">4</context>
+        </context-group>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

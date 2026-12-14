@@ -1,5 +1,17 @@
 load("//tools:defaults.bzl", "jasmine_test", "ts_project")
 
+package(default_visibility = ["//packages/compiler-cli/preprocessor:__subpackages__"])
+
+filegroup(
+    name = "golden_fixtures",
+    srcs = glob(["golden/**"]),
+)
+
+filegroup(
+    name = "xi18n_fixtures",
+    srcs = glob(["xi18n/**"]),
+)
+
 ts_project(
     name = "test_support",
     testonly = True,
@@ -49,6 +61,8 @@ jasmine_test(
     data = [
         ":test_lib",
         "//packages/common:npm_package",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:ng_transform_wasm",
+        "//packages/compiler-cli/preprocessor/crates/ng-transform:package_json",
         "//packages/compiler-cli/preprocessor/ng-analyze:ng_analyze_bin",
         "//packages/compiler-cli/preprocessor/ng-analyze:ng_analyze_wasm",
         "//packages/compiler-cli/preprocessor/ng-analyze:package_json",

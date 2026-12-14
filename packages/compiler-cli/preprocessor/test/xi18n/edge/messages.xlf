@@ -1,0 +1,152 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<xliff version="1.2" xmlns="urn:oasis:names:tc:xliff:document:1.2">
+  <file source-language="en" datatype="plaintext" original="ng2.template">
+    <body>
+      <trans-unit id="123" datatype="html">
+        <source>Numeric custom id again</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/b.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="a33e6e34c99fcba27b1f4e87fd72490dbf90d4dd" datatype="html">
+        <source>Lazy component</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/lazy.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="273e856053baa9e60458603c01aa81ceadf50aef" datatype="html">
+        <source>Meaning with empty description</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+        <note priority="1" from="meaning">meaning only</note>
+      </trans-unit>
+      <trans-unit id="ec40dd6e29dee4e04df436b0183620a49f284769" datatype="html">
+        <source>Description only</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">2</context>
+        </context-group>
+        <note priority="1" from="description">description only</note>
+      </trans-unit>
+      <trans-unit id="id1@@id2" datatype="html">
+        <source>Many separators</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">3</context>
+        </context-group>
+        <note priority="1" from="description">b|c</note>
+        <note priority="1" from="meaning">a</note>
+      </trans-unit>
+      <trans-unit id="spaced-id" datatype="html">
+        <source>Spaced meta</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">4</context>
+        </context-group>
+        <note priority="1" from="description">  spaced </note>
+      </trans-unit>
+      <trans-unit id="506caac51cd7180c02b98fba1ba4fd5a161a6dd4" datatype="html">
+        <source>{VAR_PLURAL, plural, =0 {zero} =1 {one} other {more} }</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">5</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="a6d4c7fd26d4fe001d81c0215cf7c8dec20c116e" datatype="html">
+        <source><x id="ICU" equiv-text="{count, select, a {...} other {...}}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">6</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="8a120c865ff20b4cd271e948c6f283cc4d0b1f74" datatype="html">
+        <source>Template content <x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;"/>x<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="eb28249995766f765be430219824fb11023a0b2e" datatype="html">
+        <source>attr in section</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">8</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="d8ebf568bfb75b3a1ee3ebdb5b5fd270b8b4f435" datatype="html">
+        <source>case one</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="deca31fc7adad40d00bd63881d0c17124cd05beb" datatype="html">
+        <source>default</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">9</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="3380d0c8bd646829256f46e48a78240fd5ae585a" datatype="html">
+        <source>deferred</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="7cb689bdbc7ccb3c3a75668a240ac0e068344b1d" datatype="html">
+        <source>placeholder</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">10</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="b6eafde4d1ba3dd864e31eaa93ad8a9695effc51" datatype="html">
+        <source> <x id="START_BLOCK_CASE" ctype="x-case" equiv-text="@case"/> one <x id="CLOSE_BLOCK_CASE" ctype="x-case" equiv-text="}"/> <x id="START_BLOCK_DEFAULT" ctype="x-default" equiv-text="@default"/> other <x id="CLOSE_BLOCK_DEFAULT" ctype="x-default" equiv-text="}"/> </source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">11</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="5625f60c3c85130fec514f40999c055e013d6723" datatype="html">
+        <source>Text <x id="HORIZONTAL_RULE" ctype="x-hr" equiv-text="&lt;hr/&gt;"/> after rule <x id="TAG_IMG" ctype="image" equiv-text="&lt;img/&gt;"/> <x id="LINE_BREAK" ctype="lb" equiv-text="&lt;br/&gt;"/> end</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">12</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="01399fad0804ea4cbdd563ab9670e2ca3d9a9d36" datatype="html">
+        <source>Custom element <x id="START_TAG_MY-CHILD" ctype="x-my-child" equiv-text="&lt;my-child&gt;"/>child<x id="CLOSE_TAG_MY-CHILD" ctype="x-my-child" equiv-text="&lt;/my-child&gt;"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">13</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="f2dd69845b26d448363d0b78b8f0f477d97d5852" datatype="html">
+        <source><x id="INTERPOLATION" equiv-text="{{ a }}"/><x id="INTERPOLATION" equiv-text="{{ a }}"/><x id="INTERPOLATION_1" equiv-text="{{ b }}"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/a.ts</context>
+          <context context-type="linenumber">14</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="a533bdd3aea902fd9c22473275c54da170dacc77" datatype="html">
+        <source><x id="START_TAG_SPAN" ctype="x-span" equiv-text="&lt;span&gt;"/>Inner<x id="CLOSE_TAG_SPAN" ctype="x-span" equiv-text="&lt;/span&gt;"/></source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/b.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+      <trans-unit id="251464ff2c2ee62f5007ae7b13e217b45b848222" datatype="html">
+        <source>Attr inside</source>
+        <context-group purpose="location">
+          <context context-type="sourcefile">src/b.ts</context>
+          <context context-type="linenumber">1</context>
+        </context-group>
+      </trans-unit>
+    </body>
+  </file>
+</xliff>

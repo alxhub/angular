@@ -1,0 +1,59 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "ng_template_parser",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = [
+        "@crates//:indexmap",
+        "@crates//:oxc_span",
+        "@crates//:typed-arena",
+    ],
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_template_parser",
+    deps = [
+        "@crates//:regex",
+        "@crates//:serde_json",
+    ],
+)
+
+[
+    rust_test(
+        name = suite + "_test",
+        srcs = glob(["tests/**/*.rs"]),
+        crate_root = "tests/" + suite + "/main.rs",
+        edition = "2021",
+        deps = [
+            ":ng_template_parser",
+            "@crates//:indexmap",
+            "@crates//:oxc_span",
+            "@crates//:regex",
+            "@crates//:serde_json",
+            "@crates//:typed-arena",
+        ],
+    )
+    for suite in [
+        "expression_parser",
+        "i18n",
+        "ml_parser",
+        "render3",
+        "schema",
+        "selector",
+    ]
+]
+
+rust_test(
+    name = "util_spec_test",
+    srcs = ["tests/util_spec.rs"],
+    edition = "2021",
+    deps = [
+        ":ng_template_parser",
+        "@crates//:regex",
+        "@crates//:serde_json",
+    ],
+)

@@ -1,0 +1,39 @@
+load("@rules_rust//rust:defs.bzl", "rust_library", "rust_test")
+
+package(default_visibility = ["//visibility:public"])
+
+rust_library(
+    name = "ng_template_pipeline",
+    srcs = glob(["src/**/*.rs"]),
+    edition = "2021",
+    deps = [
+        "//packages/compiler-cli/preprocessor/crates/ng-template-parser:ng_template_parser",
+        "@crates//:oxc_span",
+    ],
+)
+
+rust_test(
+    name = "test",
+    crate = ":ng_template_pipeline",
+)
+
+[
+    rust_test(
+        name = name,
+        srcs = ["tests/" + name + ".rs"],
+        edition = "2021",
+        deps = [
+            ":ng_template_pipeline",
+            "//packages/compiler-cli/preprocessor/crates/ng-template-parser:ng_template_parser",
+            "@crates//:oxc_span",
+        ],
+    )
+    for name in [
+        "arena_tests",
+        "compilation_tests",
+        "constant_pool_tests",
+        "output_ast_tests",
+        "pipeline_tests",
+        "variable_tests",
+    ]
+]

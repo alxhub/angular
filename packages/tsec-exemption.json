@@ -6,7 +6,8 @@
   "ban-trustedtypes-createpolicy": [
     "core/src/util/security/trusted_types_bypass.ts",
     "core/src/util/security/trusted_types.ts",
-    "compiler/src/output/output_jit_trusted_types.ts"
+    "compiler/src/output/output_jit_trusted_types.ts",
+    "compiler/jit/src/trusted_types.ts"
   ],
   "ban-element-innerhtml-assignments": [
     "core/src/sanitization/inert_body.ts"
@@ -27,6 +28,7 @@
     "core/src/render3/instructions/listener.ts",
     "compiler/src/core.ts",
     "compiler/src/output/output_jit_trusted_types.ts",
+    "compiler/jit/src/trusted_types.ts",
     "platform-server/src/server_renderer.ts"
   ],
   "ban-window-stringfunctiondef": [

@@ -72,6 +72,23 @@ ts_project(
 )
 
 ts_project(
+    name = "node_jit_wasm",
+    testonly = 1,
+    srcs = ["node_jit_wasm_tests.init.mts"],
+    deps = [
+        ":zone_base_setup_lib",
+        "//:node_modules/reflect-metadata",
+        "//:node_modules/zone.js",
+        "//packages/compiler/jit",
+        "//packages/core",
+        "//packages/core/testing",
+        "//packages/platform-server",
+        "//packages/platform-server/testing",
+        "//packages/platform-server/third_party/domino:bundled_domino_lib",
+    ],
+)
+
+ts_project(
     name = "node_no_angular",
     testonly = 1,
     srcs = ["node_no_angular_tests.init.mts"],

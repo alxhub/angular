@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8" ?>
+<!DOCTYPE messagebundle [
+<!ELEMENT messagebundle (msg)*>
+<!ATTLIST messagebundle class CDATA #IMPLIED>
+
+<!ELEMENT msg (#PCDATA|ph|source)*>
+<!ATTLIST msg id CDATA #IMPLIED>
+<!ATTLIST msg seq CDATA #IMPLIED>
+<!ATTLIST msg name CDATA #IMPLIED>
+<!ATTLIST msg desc CDATA #IMPLIED>
+<!ATTLIST msg meaning CDATA #IMPLIED>
+<!ATTLIST msg obsolete (obsolete) #IMPLIED>
+<!ATTLIST msg xml:space (default|preserve) "default">
+<!ATTLIST msg is_hidden CDATA #IMPLIED>
+
+<!ELEMENT source (#PCDATA)>
+
+<!ELEMENT ph (#PCDATA|ex)*>
+<!ATTLIST ph name CDATA #REQUIRED>
+
+<!ELEMENT ex (#PCDATA)>
+]>
+<messagebundle handler="angular">
+  <msg id="5559569795380228038" desc="A greeting" meaning="greeting"><source>src/greeting.component.html:1,4</source>
+  Hello, <ph name="INTERPOLATION"><ex>{{ name }}</ex>{{ name }}</ph>!
+  <ph name="START_BOLD_TEXT"><ex>&lt;b&gt;</ex>&lt;b&gt;</ph>Welcome<ph name="CLOSE_BOLD_TEXT"><ex>&lt;/b&gt;</ex>&lt;/b&gt;</ph> to <ph name="START_LINK"><ex>&lt;a&gt;</ex>&lt;a&gt;</ph>our site<ph name="CLOSE_LINK"><ex>&lt;/a&gt;</ex>&lt;/a&gt;</ph>.<ph name="LINE_BREAK"><ex>&lt;br&gt;</ex>&lt;br&gt;</ph>
+</msg>
+  <msg id="5741031615250447500"><source>src/greeting.component.html:6,8</source>
+  The author is <ph name="ICU"><ex>{gender, select, male {...} female {...} other {...}}</ex>{gender, select, male {...} female {...} other {...}}</ph>
+</msg>
+  <msg id="7842238767399919809"><source>src/greeting.component.html:7</source>{VAR_SELECT, select, male {male} female {female} other {other} }</msg>
+  <msg id="3307094915172755348"><source>src/greeting.component.html:10</source>Nested: <ph name="ICU"><ex>{count, plural, =0 {...} other {...}}</ex>{count, plural, =0 {...} other {...}}</ph></msg>
+  <msg id="1044648126784297996"><source>src/greeting.component.html:10</source>{VAR_PLURAL, plural, =0 {none} other {{VAR_SELECT, select, male {his} other {theirs} }} }</msg>
+  <msg id="8967711451550256048"><source>src/greeting.component.html:12</source>Container text with <ph name="INTERPOLATION"><ex>{{ name | uppercase }}</ex>{{ name | uppercase }}</ph></msg>
+  <msg id="8624958366221380905" desc="block description" meaning="block meaning"><source>src/greeting.component.html:14,16</source>
+Block text <ph name="START_TAG_SPAN"><ex>&lt;span&gt;</ex>&lt;span&gt;</ph>inside<ph name="CLOSE_TAG_SPAN"><ex>&lt;/span&gt;</ex>&lt;/span&gt;</ph>
+</msg>
+  <msg id="9024558056548879414"><source>src/greeting.component.html:18,27</source>
+  <ph name="START_BLOCK_IF"><ex>@if</ex>@if</ph>
+    Name is <ph name="INTERPOLATION"><ex>{{ name }}</ex>{{ name }}</ph>
+  <ph name="CLOSE_BLOCK_IF"><ex>}</ex>}</ph> <ph name="START_BLOCK_ELSE"><ex>@else</ex>@else</ph>
+    No name
+  <ph name="CLOSE_BLOCK_ELSE"><ex>}</ex>}</ph>
+  <ph name="START_BLOCK_FOR"><ex>@for</ex>@for</ph>
+    <ph name="START_TAG_SPAN"><ex>&lt;span&gt;</ex>&lt;span&gt;</ph><ph name="INTERPOLATION_1"><ex>{{ item }}</ex>{{ item }}</ph><ph name="CLOSE_TAG_SPAN"><ex>&lt;/span&gt;</ex>&lt;/span&gt;</ph>
+  <ph name="CLOSE_BLOCK_FOR"><ex>}</ex>}</ph>
+</msg>
+  <msg id="3237963763330301476"><source>src/greeting.component.html:29</source>Type here</msg>
+  <msg id="inputLabel"><source>src/greeting.component.html:29</source>Input label</msg>
+  <msg id="9004042640919236560"><source>src/greeting.component.html:33</source><ph name="CUSTOM_NAME"><ex>{{ a // i18n(ph=&quot;custom_name&quot;) }}</ex>{{ a // i18n(ph=&quot;custom_name&quot;) }}</ph> and <ph name="INTERPOLATION"><ex>{{ b }}</ex>{{ b }}</ph></msg>
+  <msg id="3349468561307729150"><source>src/greeting.component.html:34</source>SVG text <ph name="START_TAG__SVG_TSPAN"><ex>&lt;:svg:tspan&gt;</ex>&lt;:svg:tspan&gt;</ph>span<ph name="CLOSE_TAG__SVG_TSPAN"><ex>&lt;/:svg:tspan&gt;</ex>&lt;/:svg:tspan&gt;</ph></msg>
+  <msg id="duplicateId"><source>src/greeting.component.html:35</source><source>src/main.ts:7</source>Shared</msg>
+  <msg id="5713180334775373641"><source>src/greeting.component.html:36</source><source>src/greeting.component.html:37</source><source>src/list.component.ts:3</source>Same text</msg>
+  <msg id="1803871366789042035" desc="desc" meaning="meaning"><source>src/greeting.component.ts:1</source>Hello, <ph name="INTERPOLATION"><ex>{{ name }}</ex>{{ name }}</ph>!</msg>
+  <msg id="4817936506614005391"><source>src/greeting.component.ts:1</source>Bold &amp; <ph name="START_ITALIC_TEXT"><ex>&lt;i&gt;</ex>&lt;i&gt;</ph>italic<ph name="CLOSE_ITALIC_TEXT"><ex>&lt;/i&gt;</ex>&lt;/i&gt;</ph></msg>
+  <msg id="8006087848996500441" desc="item" meaning="list"><source>src/list.component.ts:2</source>   Item   with   spaces   </msg>
+  <msg id="introductionHeader" desc="An introduction header for this sample" meaning="site header"><source>src/main.ts:2</source>Hello i18n!</msg>
+  <msg id="3813479775021432189"><source>src/main.ts:3</source>Updated <ph name="ICU"><ex>{minutes, plural, =0 {...} =1 {...} other {...}}</ex>{minutes, plural, =0 {...} =1 {...} other {...}}</ph></msg>
+  <msg id="6137860789874441254"><source>src/main.ts:3</source>{VAR_PLURAL, plural, =0 {just now} =1 {one minute ago} other {<ph name="INTERPOLATION"><ex>{{minutes}}</ex>{{minutes}}</ph> minutes ago} }</msg>
+  <msg id="392942015236586892"><source>src/main.ts:4</source>Angular logo</msg>
+</messagebundle>
