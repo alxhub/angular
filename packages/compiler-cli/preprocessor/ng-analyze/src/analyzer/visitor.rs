@@ -290,6 +290,22 @@ fn find_matching_field_mut<'a>(
     }
 }
 
+/// The name of the class member called `ɵprov`, if any: what ngtsc's injectable and service
+/// handlers look up with `getMembersOfClass(node).find((member) => member.name === 'ɵprov')`
+/// and report on (`ɵprov.nameNode`).
+fn prov_member_span(class: &Class<'_>) -> Option<oxc_span::Span> {
+    class.body.body.iter().find_map(|element| {
+        let key = match element {
+            ClassElement::PropertyDefinition(prop) => &prop.key,
+            ClassElement::MethodDefinition(method) => &method.key,
+            ClassElement::AccessorProperty(accessor) => &accessor.key,
+            _ => return None,
+        };
+        (extract_property_key(key).as_deref() == Some("ɵprov"))
+            .then(|| oxc_span::GetSpan::span(key))
+    })
+}
+
 fn query_metadata_collision(
     existing: &AngularField,
     member: &AngularField,
@@ -425,6 +441,7 @@ fn classify(
         unexpected_param_decorators: common.unexpected_param_decorators,
         decorator_issues: common.decorator_issues,
         di_issues: Vec::new(),
+        prov_member_span: common.prov_member_span,
         member_decorators: common.member_decorators,
         later_declaration_references: common.later_declaration_references,
         decorator_function_spans: common.decorator_function_spans,
@@ -493,6 +510,7 @@ struct ParsedCommon {
     is_abstract: bool,
     unexpected_param_decorators: Vec<crate::analyzer::UnexpectedParamDecorator>,
     decorator_issues: Vec<crate::analyzer::class_data::ValueIssue>,
+    prov_member_span: Option<oxc_span::Span>,
     member_decorators: Vec<crate::DecoratedMemberMetadata>,
     later_declaration_references: Vec<oxc_span::Span>,
     decorator_function_spans: Vec<oxc_span::Span>,
@@ -783,6 +801,7 @@ fn process_class_common<'a>(
             is_abstract: class.r#abstract,
             unexpected_param_decorators,
             decorator_issues,
+            prov_member_span: prov_member_span(class),
             member_decorators,
             later_declaration_references,
             decorator_function_spans,

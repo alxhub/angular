@@ -128,32 +128,12 @@ export class RouterModule {
 
 ```
 
-# /out/test.ngtypecheck.ts
-```ts
-/**
- * TCB for /test.ts
- * @generated
- */
-
-import * as i0 from './test';
-import * as i1 from '@angular/core';
-
-/*tcb1*/
-function _tcb1(this: i0.AppComponent) {
-  if (true) {
-  }
-}
-
-```
-
 # /out/test.ts
 ```ts
 import { Component, NgModule } from '@angular/core';
 import { RouterModule } from './router';
 // @ts-ignore
 import * as i0 from '@angular/core';
-// @ts-ignore
-import * as i1 from './router';
 
 export class DevToolsModule {
   static instrument() {
@@ -212,7 +192,6 @@ export class AppComponent {
           i0.ɵɵelement(0, 'router-outlet');
         }
       },
-      dependencies: [i1.RouterOutlet],
       encapsulation: 2,
     });
   static {
@@ -245,47 +224,30 @@ export class AppComponent {
     });
 })();
 
-export class AppModule {
-  // @ts-ignore
-  static ɵfac: i0.ɵɵFactoryDeclaration<AppModule, never> = function AppModule_Factory(
-    __ngFactoryType__: any,
-  ): any {
-    return new (__ngFactoryType__ || AppModule)();
-  };
-  // @ts-ignore
-  static ɵmod: AppModule =
-    // @ts-ignore
-    /*@__PURE__*/ i0.ɵɵdefineNgModule({ type: AppModule });
-  // @ts-ignore
-  static ɵinj: i0.ɵɵInjectorDeclaration<AppModule> =
-    // @ts-ignore
-    /*@__PURE__*/ i0.ɵɵdefineInjector({ imports: [RouterModule, ...extraModules] });
-  static {
-    (typeof ngDevMode === 'undefined' || ngDevMode) &&
-      i0.ɵsetClassMetadata(
-        AppModule,
-        [
-          {
-            type: NgModule,
-            args: [
-              {
-                declarations: [AppComponent],
-                imports: [RouterModule, ...extraModules],
-              },
-            ],
-          },
-        ],
-        null,
-        null,
-      );
-  }
+@NgModule({
+  declarations: [AppComponent],
+  imports: [RouterModule, ...extraModules],
+})
+export class AppModule {}
+
+```
+
+# /tsconfig.ngdiag.json
+```json
+{
+  "tsconfigPath": "/tsconfig.json",
+  "diagnostics": [
+    {
+      "filePath": "/test.ts",
+      "category": "error",
+      "code": 1010,
+      "messageText": "Value at position 1 in the NgModule.imports of AppModule is not a reference\n  Value could not be determined statically.",
+      "span": {
+        "start": 472,
+        "end": 516
+      }
+    }
+  ]
 }
-(function (): any {
-  (typeof ngJitMode === 'undefined' || ngJitMode) &&
-    i0.ɵɵsetNgModuleScope(AppModule, {
-      declarations: [AppComponent],
-      imports: [RouterModule, ...extraModules],
-    });
-})();
 
 ```

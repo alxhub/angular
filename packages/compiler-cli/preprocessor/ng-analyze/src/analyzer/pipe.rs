@@ -5,7 +5,7 @@ use oxc_span::GetSpan;
 use crate::analyzer::class_data::PipeData;
 use crate::evaluator::{evaluate_expression, EvalInput, Resolved};
 
-use super::utils::{extract_bool, extract_property_key};
+use super::utils::extract_property_key;
 
 /// Parse a @Pipe decorator
 pub fn parse_decorator<'a>(
@@ -25,9 +25,7 @@ pub fn parse_decorator<'a>(
 
     let decorator_name = crate::analyzer::utils::extract_decorator_name(decorator);
     Some(match &decorator.expression {
-        Expression::CallExpression(call_expr) => {
-            parse_pipe_args(call_expr, decorator_name, semantic, eval)
-        }
+        Expression::CallExpression(call_expr) => parse_pipe_args(call_expr, decorator_name, eval),
         _ => PipeData {
             decorator_name,
             ..Default::default()
@@ -35,13 +33,12 @@ pub fn parse_decorator<'a>(
     })
 }
 
-/// Mirrors the metadata half of ngtsc's `PipeDecoratorHandler.analyze`: `name` and `pure` go
-/// through the partial evaluator, so either may be reached through a constant, including one
-/// imported from another file (Stage 2 completes those).
+/// Mirrors the metadata half of ngtsc's `PipeDecoratorHandler.analyze`: `name`, `pure`, and
+/// `standalone` go through the partial evaluator, so any of them may be reached through a
+/// constant, including one imported from another file (Stage 2 completes those).
 fn parse_pipe_args<'a>(
     call_expr: &oxc_ast::ast::CallExpression<'a>,
     decorator_name: Option<String>,
-    semantic: &Semantic<'a>,
     eval: &EvalInput<'a, '_>,
 ) -> PipeData {
     let mut data = PipeData {
@@ -82,9 +79,11 @@ fn parse_pipe_args<'a>(
             }
             "standalone" => {
                 data.standalone_span = Some(p.value.span());
-                // TODO(parity): ngtsc evaluates `standalone`; it is still read syntactically
-                // here, so a constant imported from another file reports NG1010.
-                data.standalone = extract_bool(&p.value, semantic);
+                data.standalone_resolved = Some(Resolved::from_syntax(
+                    evaluate_expression(&p.value, eval),
+                    eval.file,
+                ));
+                data.sync_standalone();
             }
             _ => {}
         }

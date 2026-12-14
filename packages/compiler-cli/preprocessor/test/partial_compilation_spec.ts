@@ -460,7 +460,27 @@ describe('partial compilation', () => {
   });
 
   it('does not throw for an NgModule with an unresolvable expression in partial mode', async () => {
-    const {outputs} = await runPartialProject([
+    // Unresolved external imports are skipped without throwing and still emit a partial NgModule.
+    const {outputs: unresolvedImportOutputs} = await runPartialProject([
+      {
+        path: '/src/mod.ts',
+        content: `
+          import {NgModule} from '@angular/core';
+          import {ExternalMod} from './missing-module';
+
+          @NgModule({
+            imports: [ExternalMod],
+          })
+          export class DynamicModule {}
+        `,
+      },
+    ]);
+
+    const modOut = unresolvedImportOutputs.find((f) => f.path === '/out/src/mod.ts');
+    expect(modOut?.content).toContain('ɵɵngDeclareNgModule');
+
+    // Non-reference call expressions report NG1010 (matching ngtsc's resolveTypeList).
+    const {diagnostics} = await runPartialProject([
       {
         path: '/src/mod.ts',
         content: `
@@ -476,8 +496,7 @@ describe('partial compilation', () => {
       },
     ]);
 
-    const modOut = outputs.find((f) => f.path === '/out/src/mod.ts');
-    expect(modOut?.content).toContain('ɵɵngDeclareNgModule');
+    expect(diagnostics.some((d) => d.code === 1010)).toBeTrue();
   });
 
   it('preserves @ts-ignore suppressions in partial class metadata ctorParameters', async () => {

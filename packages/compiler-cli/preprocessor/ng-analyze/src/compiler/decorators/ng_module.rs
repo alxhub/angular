@@ -14,7 +14,7 @@ pub async fn optimize_ng_module(
     _class_name: Option<&str>,
     ng_module: &mut NgModuleData,
 ) {
-    if ng_module.is_jit {
+    if ng_module.is_jit || ctx.engine.emit_declaration_only {
         return;
     }
     // Scope validation is a whole-program question so it is answered once by the
@@ -158,8 +158,8 @@ async fn standalone_bootstrap_issues(
 
     let mut issues = Vec::new();
     for (reference_id, identifier_span) in entries {
-        let syntax_file = ctx.analyze_file_syntax(reference_id.file).await;
-        let Some(class_info) = syntax_file.symbol_index.get(&reference_id) else {
+        let evaluated_file = ctx.analyze_file_evaluated(reference_id.file).await;
+        let Some(class_info) = evaluated_file.symbol_index.get(&reference_id) else {
             continue;
         };
         if class_info.class_type != ClassType::Component || class_info.is_standalone != Some(true) {
@@ -301,8 +301,8 @@ async fn should_keep_import(
     let Some(reference_id) = r.reference_id else {
         return true;
     };
-    let syntax_file = ctx.analyze_file_syntax(reference_id.file).await;
-    let Some(class_info) = syntax_file.symbol_index.get(&reference_id) else {
+    let evaluated_file = ctx.analyze_file_evaluated(reference_id.file).await;
+    let Some(class_info) = evaluated_file.symbol_index.get(&reference_id) else {
         return true;
     };
     // Directives and pipes cannot carry providers; components are kept only if they may export

@@ -1233,6 +1233,51 @@ fn test_declared_variable_type_reference_resolves_to_class_only() {
     }
 }
 
+/// Mixin bases in `.d.ts` files (a614bd23cd): `visitType` unwraps parenthesized types and takes
+/// the first intersection member that is neither dynamic nor a reference to a variable.
+#[test]
+fn test_declared_variable_intersection_and_parenthesized_types_resolve_to_class() {
+    for source in [
+        "class Base {}\ntype Constructor<T> = new (...args: any[]) => T;\ninterface CanColor {}\n\
+         declare const X: typeof Base & Constructor<CanColor>;\nX;",
+        "class Base {}\ntype Constructor<T> = new (...args: any[]) => T;\ninterface CanColor {}\n\
+         declare const X: Constructor<CanColor> & typeof Base;\nX;",
+        "class Base {}\ndeclare const X: (typeof Base);\nX;",
+        "class Base {}\ninterface I {}\ndeclare const X: (I & (typeof Base));\nX;",
+        // A member that is a reference to a variable is skipped, like a dynamic one.
+        "class Base {}\ndeclare const V: Function;\ndeclare const X: typeof V & typeof Base;\nX;",
+    ] {
+        let value = eval_source(source);
+        let ResolvedValue::Reference(reference) = value.unwrap_named() else {
+            panic!("expected Reference for {source:?}, got {value:?}");
+        };
+        assert_eq!(reference.name, "Base", "{source:?}");
+        assert_eq!(reference.kind, DeclKind::Class, "{source:?}");
+    }
+
+    // No member resolves: `visitVariableDeclaration` falls back to a reference to the variable.
+    let value = eval_source("interface A {}\ninterface B {}\ndeclare const X: A & B;\nX;");
+    let ResolvedValue::Reference(reference) = value.unwrap_named() else {
+        panic!("expected Reference, got {value:?}");
+    };
+    assert_eq!(reference.name, "X");
+    assert_eq!(reference.kind, DeclKind::Variable);
+}
+
+#[test]
+fn test_intersection_type_waits_for_imported_member() {
+    let source = "import { Base } from './base';\ninterface I {}\n\
+                  declare const X: I & typeof Base;\nX;";
+    let value = eval_source_with_env(source, &ResolvedEnv::new(), EvalMode::Syntax);
+    let ResolvedValue::Incomplete(hole) = value.unwrap_named() else {
+        panic!("expected Incomplete, got {value:?}");
+    };
+    let IncompleteDep::Reference(unresolved) = &hole.dep else {
+        panic!("expected IncompleteDep::Reference, got {:?}", hole.dep);
+    };
+    assert_eq!(unresolved.symbol, ImportKind::Named("Base".to_string()));
+}
+
 #[test]
 fn test_unsupported_type_operator_evaluation() {
     let source = r#"

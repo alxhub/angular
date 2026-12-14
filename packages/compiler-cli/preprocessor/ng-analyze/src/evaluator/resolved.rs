@@ -179,6 +179,12 @@ pub enum HostMetadataValue {
     /// Not statically evaluable; span of the offending node within [`Resolved::origin`] (emitted
     /// verbatim as `WrappedNodeExpr`).
     Dynamic(oxc_span::Span),
+    /// Not statically evaluable and rooted in another file (an unevaluable entry inside an
+    /// imported `host` object): `(file, span)` of the offending node in that file.
+    ForeignDynamic {
+        file: crate::query::FileId,
+        span: oxc_span::Span,
+    },
 }
 
 /// A `host` metadata object reduced by the partial evaluator, in source order.
@@ -220,13 +226,15 @@ fn host_metadata_value(
         ResolvedValue::Dynamic(dynamic) if dynamic.file == origin => {
             Some(HostMetadataValue::Dynamic(dynamic.span))
         }
+        ResolvedValue::Dynamic(dynamic) => Some(HostMetadataValue::ForeignDynamic {
+            file: dynamic.file,
+            span: dynamic.span,
+        }),
         // The syntax wire is projected before Stage 2; emit the hole verbatim, matching what the
         // semantic wire emits once it demotes to `Dynamic`.
         ResolvedValue::Incomplete(hole) if hole.file == origin => {
             Some(HostMetadataValue::Dynamic(hole.span))
         }
-        // TODO(parity): dynamic entries inside an imported `host` object have no local span and
-        // are dropped. ngtsc emits the foreign node, which refers to a binding not in scope here.
         _ => None,
     }
 }
@@ -293,6 +301,44 @@ impl ComponentStyles {
 
 impl FromResolved for ComponentStyles {
     /// All-or-nothing: a single bad entry yields `None` rather than a partial list.
+    fn from_value(value: &ResolvedValue, _origin: crate::query::FileId) -> Option<Self> {
+        Self::parse(value).ok()
+    }
+}
+
+/// `@HostListener`'s second argument as ngtsc reads it: `isStringArrayOrDie(resolvedArgs,
+/// '@HostListener.args', …)`, the arguments the host listener passes to its method at runtime.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct HostListenerArgs(pub Vec<String>);
+
+/// The `NG1010` cases ngtsc reports for `@HostListener`'s second argument.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostListenerArgsError {
+    /// The value is not an array: "@HostListener's second argument must be a string array".
+    NotStringArray,
+    /// The first array entry that is not a string: "Failed to resolve @HostListener.args at
+    /// position N to a string".
+    EntryNotString(usize),
+}
+
+impl HostListenerArgs {
+    pub fn parse(value: &ResolvedValue) -> Result<Self, HostListenerArgsError> {
+        let ResolvedValue::Array(items) = value.unwrap_named() else {
+            return Err(HostListenerArgsError::NotStringArray);
+        };
+        items
+            .iter()
+            .enumerate()
+            .map(|(index, item)| match item.unwrap_named() {
+                ResolvedValue::String(s) => Ok(s.clone()),
+                _ => Err(HostListenerArgsError::EntryNotString(index)),
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(HostListenerArgs)
+    }
+}
+
+impl FromResolved for HostListenerArgs {
     fn from_value(value: &ResolvedValue, _origin: crate::query::FileId) -> Option<Self> {
         Self::parse(value).ok()
     }
@@ -789,7 +835,8 @@ fn host_directive_mapping(
     let ResolvedValue::Array(items) = value?.unwrap_named() else {
         return None;
     };
-    let mut list = Vec::with_capacity(items.len());
+    let mut list: Vec<crate::types::metadata::HostDirectiveBinding> =
+        Vec::with_capacity(items.len());
     for item in items {
         let ResolvedValue::String(text) = item.unwrap_named() else {
             return None;
@@ -797,10 +844,14 @@ fn host_directive_mapping(
         let mut parts = text.split(':');
         let field = parts.next().unwrap_or("").trim();
         let alias = parts.next().map(str::trim).unwrap_or(field);
-        list.push(crate::types::metadata::HostDirectiveBinding {
-            public_name: field.to_string(),
-            binding_name: alias.to_string(),
-        });
+        if let Some(existing) = list.iter_mut().find(|b| b.public_name == field) {
+            existing.binding_name = alias.to_string();
+        } else {
+            list.push(crate::types::metadata::HostDirectiveBinding {
+                public_name: field.to_string(),
+                binding_name: alias.to_string(),
+            });
+        }
     }
     Some(list)
 }
@@ -1038,6 +1089,13 @@ mod tests {
                 (
                     "data-hole".to_string(),
                     HostMetadataValue::Dynamic(oxc_span::Span::new(0, 0))
+                ),
+                (
+                    "data-foreign".to_string(),
+                    HostMetadataValue::ForeignDynamic {
+                        file: 7,
+                        span: oxc_span::Span::new(0, 1),
+                    }
                 ),
             ]))
         );
@@ -1424,5 +1482,25 @@ mod tests {
         };
         assert_eq!(alias_entry.directive.name(), "Late");
         assert!(alias_entry.is_forward_ref);
+    }
+
+    #[test]
+    fn host_directive_mapping_deduplicates_preserving_first_order_and_last_alias() {
+        let arr = ResolvedValue::Array(vec![
+            ResolvedValue::String("a: first".into()),
+            ResolvedValue::String("b".into()),
+            ResolvedValue::String("a: second".into()),
+            ResolvedValue::String("c: cAlias".into()),
+            ResolvedValue::String("b: bAlias".into()),
+        ]);
+        let bindings = host_directive_mapping(Some(&arr)).expect("should parse");
+        let pairs: Vec<(&str, &str)> = bindings
+            .iter()
+            .map(|b| (b.public_name.as_str(), b.binding_name.as_str()))
+            .collect();
+        assert_eq!(
+            pairs,
+            vec![("a", "second"), ("b", "bAlias"), ("c", "cAlias")]
+        );
     }
 }

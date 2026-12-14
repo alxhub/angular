@@ -12,7 +12,7 @@ use crate::evaluator::{evaluate_expression, EvalInput, Resolved, ResolvedValue};
 use super::imports::{resolve_imports_expression, ImportInfo, ImportedSymbol};
 
 use super::utils::{
-    extract_bool, extract_property_key, extract_schemas, extract_string, resolve_local_expression,
+    extract_property_key, extract_schemas, extract_string, resolve_local_expression,
 };
 
 pub fn parse_decorator<'a>(
@@ -302,7 +302,11 @@ fn parse_component_metadata<'a>(
                 ));
             }
             "preserveWhitespaces" => {
-                data.preserve_whitespaces = extract_bool(&p.value, semantic);
+                data.preserve_whitespaces_span = Some(p.value.span());
+                data.preserve_whitespaces = Some(Resolved::from_syntax(
+                    evaluate_expression(&p.value, eval),
+                    eval.file,
+                ));
             }
             "animations" => {
                 data.animations_span = Some(p.value.span());

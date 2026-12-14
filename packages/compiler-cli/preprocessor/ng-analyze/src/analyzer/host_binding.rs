@@ -1,8 +1,8 @@
 use oxc_ast::ast::{Argument, CallExpression, ClassElement, Decorator, Expression};
 
 use crate::analyzer::class_data::{
-    ExpressionValueData, ExpressionValueKind, HostBindingData, HostListenerArgsError,
-    HostListenerData,
+    ExpressionValueData, ExpressionValueKind, HostBindingData, HostListenerData,
+    HostListenerRuntimeArgs,
 };
 use crate::analyzer::imports::AngularImports;
 
@@ -168,7 +168,6 @@ fn member_named_listener(
         runtime_args: None,
         decorator_span,
         member_span,
-        args_errors: Vec::new(),
     }
 }
 
@@ -201,7 +200,6 @@ fn parse_host_listener_args<'a>(
             runtime_args: None,
             decorator_span,
             member_span,
-            args_errors: Vec::new(),
         });
     };
 
@@ -217,12 +215,22 @@ fn parse_host_listener_args<'a>(
     };
 
     // For runtime metadata: ngtsc evaluates the 2nd argument via `evaluator.evaluate` and
-    // validates it as a string array (`isStringArrayOrDie`), reporting NG1010 otherwise.
-    // TODO(parity): evaluated in Syntax mode (within-file) only; cross-file imported constants
-    // in `@HostListener` args are not resolved in Stage 2.
-    // https://github.com/angular/angular/blob/1c9c453/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L732-L743
-    // https://github.com/angular/angular/blob/1c9c453/packages/compiler-cli/src/ngtsc/annotations/directive/src/shared.ts#L1082-L1097
-    let (runtime_args, args_errors) = evaluate_host_listener_runtime_args(arg, eval);
+    // validates it as a string array (`isStringArrayOrDie`), reporting NG1010 otherwise. Kept
+    // partially evaluated so Stage 2 completes constants imported from other files; the NG1010
+    // checks run on the completed value in `ClassData::validate`.
+    let resolved = match arg.as_expression() {
+        Some(expr) => crate::evaluator::evaluate_expression(expr, eval),
+        // A spread argument: `visitExpression` has no arm for it.
+        None => crate::evaluator::ResolvedValue::dynamic(
+            eval.file,
+            arg.span(),
+            crate::evaluator::DynamicReason::UnsupportedSyntax,
+        ),
+    };
+    let runtime_args = Some(HostListenerRuntimeArgs {
+        resolved: Resolved::from_syntax(resolved, eval.file),
+        span: arg.span(),
+    });
 
     Some(HostListenerData {
         method_name,
@@ -232,56 +240,7 @@ fn parse_host_listener_args<'a>(
         runtime_args,
         decorator_span,
         member_span,
-        args_errors,
     })
-}
-
-fn evaluate_host_listener_runtime_args<'a>(
-    arg: &Argument<'a>,
-    eval: &EvalInput<'a, '_>,
-) -> (Option<Vec<String>>, Vec<HostListenerArgsError>) {
-    let Some(expr) = arg.as_expression() else {
-        return (
-            None,
-            vec![HostListenerArgsError::NotStringArray(arg.span())],
-        );
-    };
-
-    let resolved = crate::evaluator::value::demote_ambient_global_holes(
-        crate::evaluator::evaluate_expression(expr, eval),
-    );
-
-    // Avoid false NG1010 diagnostics when the expression contains unresolved cross-file holes;
-    // leave `runtime_args` as `None` so downstream code falls back to the identifier text.
-    if resolved.contains_incomplete() {
-        return (None, Vec::new());
-    }
-
-    let crate::evaluator::ResolvedValue::Array(items) = resolved else {
-        return (
-            None,
-            vec![HostListenerArgsError::NotStringArray(arg.span())],
-        );
-    };
-
-    let mut runtime_args = Vec::with_capacity(items.len());
-    for (i, item) in items.into_iter().enumerate() {
-        if item.contains_incomplete() {
-            return (None, Vec::new());
-        }
-        let crate::evaluator::ResolvedValue::String(s) = item else {
-            return (
-                None,
-                vec![HostListenerArgsError::ElementNotString {
-                    span: arg.span(),
-                    index: i,
-                }],
-            );
-        };
-        runtime_args.push(s);
-    }
-
-    (Some(runtime_args), Vec::new())
 }
 
 fn get_member_span_excluding_decorators(
@@ -463,9 +422,21 @@ pub fn extract_host_bindings_listeners<'a>(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::evaluator::{HostListenerArgs, HostListenerArgsError};
     use oxc_allocator::Allocator;
     use oxc_parser::Parser;
     use oxc_span::SourceType;
+
+    /// The NG1010 `ClassData::validate` reports for a listener's second argument, if any.
+    fn args_error(listener: &HostListenerData) -> Option<HostListenerArgsError> {
+        let args = listener.runtime_args.as_ref()?;
+        let value =
+            crate::evaluator::value::demote_ambient_global_holes(args.resolved.raw().clone());
+        if value.contains_incomplete() {
+            return None;
+        }
+        HostListenerArgs::parse(&value).err()
+    }
 
     fn parse_class(source_text: &str) -> (Vec<HostBindingData>, Vec<HostListenerData>) {
         let allocator = Allocator::default();
@@ -703,7 +674,7 @@ mod tests {
         assert_eq!(listeners[0].args[0].kind, ExpressionValueKind::Unspecified);
         assert_eq!(listeners[0].args[0].text, None);
         assert_eq!(
-            listeners[0].runtime_args,
+            listeners[0].runtime_args(),
             Some(vec!["$event.target.innerWidth < 1000".to_string()])
         );
     }
@@ -729,12 +700,11 @@ mod tests {
         assert_eq!(listeners[0].args.len(), 1);
         assert_eq!(listeners[0].args[0].kind, ExpressionValueKind::Unspecified);
         assert_eq!(listeners[0].args[0].text, None);
-        assert_eq!(listeners[0].runtime_args, None);
-        assert_eq!(listeners[0].args_errors.len(), 1);
-        assert!(matches!(
-            listeners[0].args_errors[0],
-            HostListenerArgsError::ElementNotString { index: 0, .. }
-        ));
+        assert_eq!(listeners[0].runtime_args(), None);
+        assert_eq!(
+            args_error(&listeners[0]),
+            Some(HostListenerArgsError::EntryNotString(0))
+        );
     }
 
     #[test]
@@ -762,8 +732,8 @@ mod tests {
             listeners[0].args[0].text,
             Some("customEventArg".to_string())
         );
-        assert_eq!(listeners[0].runtime_args, Some(vec!["$event".to_string()]));
-        assert_eq!(listeners[0].args_errors.len(), 0);
+        assert_eq!(listeners[0].runtime_args(), Some(vec!["$event".to_string()]));
+        assert_eq!(args_error(&listeners[0]), None);
     }
 
     #[test]
@@ -779,11 +749,10 @@ mod tests {
 
         assert_eq!(bindings.len(), 0);
         assert_eq!(listeners.len(), 1);
-        assert_eq!(listeners[0].args_errors.len(), 1);
-        assert!(matches!(
-            listeners[0].args_errors[0],
-            HostListenerArgsError::NotStringArray(_)
-        ));
+        assert_eq!(
+            args_error(&listeners[0]),
+            Some(HostListenerArgsError::NotStringArray)
+        );
     }
 
     #[test]
@@ -807,8 +776,8 @@ mod tests {
         );
         // In ngtsc, non-array-literal arguments result in empty args for TCB
         assert_eq!(listeners[0].args.len(), 0);
-        assert_eq!(listeners[0].runtime_args, Some(vec!["$event".to_string()]));
-        assert_eq!(listeners[0].args_errors.len(), 0);
+        assert_eq!(listeners[0].runtime_args(), Some(vec!["$event".to_string()]));
+        assert_eq!(args_error(&listeners[0]), None);
     }
 
     #[test]
@@ -826,12 +795,11 @@ mod tests {
         assert_eq!(bindings.len(), 0);
         assert_eq!(listeners.len(), 1);
         assert_eq!(listeners[0].args.len(), 0);
-        assert_eq!(listeners[0].runtime_args, None);
-        assert_eq!(listeners[0].args_errors.len(), 1);
-        assert!(matches!(
-            listeners[0].args_errors[0],
-            HostListenerArgsError::ElementNotString { index: 0, .. }
-        ));
+        assert_eq!(listeners[0].runtime_args(), None);
+        assert_eq!(
+            args_error(&listeners[0]),
+            Some(HostListenerArgsError::EntryNotString(0))
+        );
     }
 
     #[test]
@@ -855,8 +823,8 @@ mod tests {
         );
         assert_eq!(listeners[0].args.len(), 1);
         assert_eq!(listeners[0].args[0].kind, ExpressionValueKind::Unspecified);
-        assert_eq!(listeners[0].runtime_args, Some(vec!["$event".to_string()]));
-        assert_eq!(listeners[0].args_errors.len(), 0);
+        assert_eq!(listeners[0].runtime_args(), Some(vec!["$event".to_string()]));
+        assert_eq!(args_error(&listeners[0]), None);
     }
 
     #[test]
@@ -877,17 +845,25 @@ mod tests {
         assert_eq!(bindings.len(), 0);
         assert_eq!(listeners.len(), 2);
 
-        // customArgs is imported, so in syntax mode it evaluates to Incomplete.
-        // It should NOT produce a false NG1010 NotStringArray error.
+        // customArgs is imported, so in syntax mode it evaluates to Incomplete: Stage 2
+        // completes it. It must not produce a false NG1010 NotStringArray error before then.
         assert_eq!(listeners[0].method_name.text, Some("onClick".to_string()));
-        assert_eq!(listeners[0].runtime_args, None);
-        assert_eq!(listeners[0].args_errors.len(), 0);
+        assert!(listeners[0]
+            .runtime_args
+            .as_ref()
+            .is_some_and(|args| args.resolved.contains_incomplete()));
+        assert_eq!(listeners[0].runtime_args(), None);
+        assert_eq!(args_error(&listeners[0]), None);
 
         // [customArg] contains an imported symbol, so the element is Incomplete.
         // It should NOT produce a false NG1010 ElementNotString error.
         assert_eq!(listeners[1].method_name.text, Some("onKeydown".to_string()));
-        assert_eq!(listeners[1].runtime_args, None);
-        assert_eq!(listeners[1].args_errors.len(), 0);
+        assert!(listeners[1]
+            .runtime_args
+            .as_ref()
+            .is_some_and(|args| args.resolved.contains_incomplete()));
+        assert_eq!(listeners[1].runtime_args(), None);
+        assert_eq!(args_error(&listeners[1]), None);
     }
 
     #[test]
@@ -951,7 +927,7 @@ mod tests {
             imported.event_name.as_ref().unwrap().text,
             Some("CUSTOM_CLICK_EVENT".to_string())
         );
-        assert_eq!(imported.runtime_args, Some(vec!["$event".to_string()]));
+        assert_eq!(imported.runtime_args(), Some(vec!["$event".to_string()]));
 
         let imported_template = &listeners[1];
         assert!(imported_template.resolved_event_name.contains_incomplete());
@@ -1005,7 +981,7 @@ mod tests {
                     l.resolved_event_name.get_optional(),
                     l.event_name.is_none(),
                     l.args.len(),
-                    l.runtime_args.clone(),
+                    l.runtime_args(),
                 )
             })
             .collect();
@@ -1015,7 +991,7 @@ mod tests {
                 Some(name.to_string()),
                 true,
                 0,
-                None,
+                Some(Vec::new()),
             )
         };
         assert_eq!(

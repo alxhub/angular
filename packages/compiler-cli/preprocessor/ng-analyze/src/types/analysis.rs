@@ -735,14 +735,14 @@ pub struct FileData {
 }
 
 impl FileData {
-    pub(crate) fn is_dts(&self) -> bool {
+    pub fn is_dts(&self) -> bool {
         self.format.is_some_and(crate::host::ModuleFormat::is_dts)
     }
 
     /// Static and dynamic import dependencies included in the program closure (`ProgramFiles`).
     ///
     /// TODO(parity): follow `/// <reference path="…" />` directives (tsc's `processReferencedFiles`).
-    pub(crate) fn program_dependencies(&self) -> impl Iterator<Item = &PathBuf> {
+    pub fn program_dependencies(&self) -> impl Iterator<Item = &PathBuf> {
         self.resolved_dependencies
             .iter()
             .chain(&self.dynamic_dependencies)
@@ -762,11 +762,11 @@ impl FileData {
         })
     }
 
-    /// Classes that emit Angular definitions for the given compilation mode. Classes that failed
+    /// The classes [`Self::to_wire`] emits in `mode`. Classes whose analysis or compilation failed
     /// fatally are excluded here so `FileData` and `AnalysisResult::classes` stay in 1-to-1 lockstep.
     pub fn emitted_classes(
         &self,
-        _mode: crate::analyzer::WireMode,
+        mode: crate::analyzer::WireMode,
         emit_declaration_only: bool,
         experimental_local_compilation: bool,
     ) -> impl Iterator<Item = &crate::analyzer::ClassData> {
@@ -791,6 +791,10 @@ impl FileData {
                         crate::analyzer::DecoratorData::NgModule(m) if m.analysis_failed
                     ))
             })
+            // ngtsc raises `INJECTABLE_DUPLICATE_PROV` from the injectable handler's `compile`,
+            // which aborts the compilation of the whole class.
+            .filter(|c| !c.has_duplicate_prov())
+            .filter(move |c| !c.fails_host_directive_resolution(mode))
     }
 
     /// Project analysis into the serialized wire shape using the provided `WireContext`.

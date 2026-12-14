@@ -326,13 +326,13 @@ export function buildHostMetadata(
   // Add @HostListener decorators as event bindings
   // @HostListener('click', ['$event']) onClick($event) -> '(click)': 'onClick($event)'
   for (const listener of hostListeners) {
-    if (listener.resolvedEventName === undefined) {
+    // An event name that is not a string, or a second argument that is not a string array,
+    // was reported as NG1010.
+    if (listener.resolvedEventName === undefined || listener.runtimeArgs === undefined) {
       continue;
     }
     const key = `(${listener.resolvedEventName})`;
-    const args = listener.runtimeArgs
-      ? listener.runtimeArgs.join(', ')
-      : listener.args.map((arg) => (arg.text ? arg.text : 'null')).join(', ');
+    const args = listener.runtimeArgs.join(', ');
     hostObj[key] = `${listener.methodName.text}(${args})`;
   }
 

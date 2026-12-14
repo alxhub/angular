@@ -5265,9 +5265,9 @@ export class ZammEventTrackerModule {}
             ),
         ]);
 
-        let results = run_analyzer(fs, "/test/tsconfig.json", true);
-        let class_meta = find_class(&results, "ZammEventTrackerModule")
-            .expect("ZammEventTrackerModule should exist");
+        let local_results = run_analyzer(fs.clone(), "/test/tsconfig.json", false);
+        let class_meta = find_class(&local_results, "ZammEventTrackerModule")
+            .expect("ZammEventTrackerModule should exist in local mode");
         let ng_module = class_meta.ng_module.as_ref().unwrap();
         assert!(
             ng_module.exports.is_none(),
@@ -5285,6 +5285,24 @@ export class ZammEventTrackerModule {}
                 .len(),
             2,
             "both spread elements should be captured in local_exports_element_spans"
+        );
+
+        let opt_results = run_analyzer(fs, "/test/tsconfig.json", true);
+        assert!(
+            find_class(&opt_results, "ZammEventTrackerModule").is_none(),
+            "ZammEventTrackerModule should be left uncompiled in full mode when exports has dynamic spread"
+        );
+        let file_res = opt_results
+            .iter()
+            .find(|r| r.file_path.contains("test.ts"))
+            .unwrap();
+        assert!(
+            file_res.diagnostics.iter().any(|d| d.code == 1010
+                && d.message_text.contains(
+                    "Value at position 0 in the NgModule.exports of ZammEventTrackerModule is not a reference"
+                )),
+            "expected NG1010 in full mode, got: {:?}",
+            file_res.diagnostics
         );
     }
 

@@ -506,6 +506,73 @@ impl DirectiveData {
         }
     }
 
+    /// `DUPLICATE_BINDING_NAME` (`NG1054`) for members that bind the same public name, as
+    /// ngtsc's `parseInputFields` and `parseOutputFields` reject them: inputs and outputs are
+    /// checked separately, in class member order, and only member declarations count (an
+    /// `inputs`/`outputs` metadata entry is merged in afterwards). A `model()` binds both an
+    /// input and its `Change` output. A member whose alias still waits on another file is left
+    /// out until it is folded.
+    pub(crate) fn duplicate_binding_issues(&self) -> Vec<ValueIssue> {
+        let pending = |kind: IoKind, member: &str| {
+            self.evaluated_io.as_ref().is_some_and(|io| {
+                io.member_options
+                    .iter()
+                    .any(|options| options.kind == kind && options.member == member)
+            })
+        };
+        let mut inputs = Vec::new();
+        let mut outputs = Vec::new();
+        for field in &self.fields {
+            match field {
+                AngularField::Input(input) if input.is_signal || input.decorator_span.is_some() => {
+                    let Some(span) = input.property_span else {
+                        continue;
+                    };
+                    if !pending(IoKind::Input, &input.name) {
+                        let binding = input.alias.as_deref().unwrap_or(&input.name);
+                        inputs.push((input.name.as_str(), binding, span));
+                    }
+                }
+                AngularField::Output(output)
+                    if output.is_signal || output.decorator_span.is_some() =>
+                {
+                    let Some(span) = output.property_span else {
+                        continue;
+                    };
+                    if !pending(IoKind::Output, &output.name) {
+                        let binding = output.alias.as_deref().unwrap_or(&output.name);
+                        outputs.push((output.name.as_str(), binding, span));
+                    }
+                }
+                _ => {}
+            }
+        }
+        [("Input", inputs), ("Output", outputs)]
+            .into_iter()
+            .find_map(|(kind, mut bindings)| {
+                bindings.sort_by_key(|(_, _, span)| span.start);
+                bindings.dedup_by_key(|(name, _, _)| *name);
+                let mut seen: Vec<(&str, &str, Span)> = Vec::new();
+                for (name, binding, span) in bindings {
+                    if let Some(&(first, _, first_span)) = seen
+                        .iter()
+                        .find(|(_, seen_binding, _)| *seen_binding == binding)
+                    {
+                        return Some(ValueIssue::duplicate_binding_name(
+                            kind,
+                            binding,
+                            (first, first_span),
+                            (name, span),
+                        ));
+                    }
+                    seen.push((name, binding, span));
+                }
+                None
+            })
+            .into_iter()
+            .collect()
+    }
+
     /// The `NG1010` issues the declarations still in `evaluated_io` would raise if their
     /// holes stayed unresolved — what syntax mode, which never completes them, reports.
     pub(crate) fn unresolved_io_issues(&self) -> Vec<ValueIssue> {
@@ -764,5 +831,84 @@ mod tests {
             wire_inputs(evaluated.class_index["Field"].fields.as_deref().unwrap()),
             vec![("value".to_string(), Some("fromMember".to_string()), true)]
         );
+    }
+
+    fn duplicate_bindings(field_ts: &str) -> Vec<(String, Vec<String>)> {
+        let names_ts = "export const ALIAS = 'v';";
+        let engine = engine_for(
+            &[("/app/names.ts", names_ts), ("/app/field.ts", field_ts)],
+            "/app/field.ts",
+        );
+        let field_id = engine.intern_path("/app/field.ts");
+        let ctx = crate::query::QueryContext::new(engine);
+        let syntax = futures::executor::block_on(ctx.analyze_file_syntax(field_id));
+        let crate::analyzer::DecoratorData::Directive(directive) = &syntax.classes[0].decorator
+        else {
+            panic!("expected a directive");
+        };
+        directive
+            .duplicate_binding_issues()
+            .into_iter()
+            .map(|issue| {
+                assert_eq!(issue.code, crate::ErrorCode::DUPLICATE_BINDING_NAME);
+                let related = issue.related.into_iter().map(|(_, m)| m).collect();
+                (issue.message, related)
+            })
+            .collect()
+    }
+
+    #[test]
+    fn duplicate_member_bindings_are_reported_once_in_member_order() {
+        assert_eq!(
+            duplicate_bindings(
+                r#"
+                import { Directive, EventEmitter, Input, Output, model } from '@angular/core';
+                @Directive({ selector: '[field]', inputs: ['c: v'] })
+                export class Field {
+                    c = '';
+                    x = model(0);
+                    @Output() xChange = new EventEmitter<number>();
+                    @Input('v') a = '';
+                    @Input('v') b = '';
+                }
+            "#
+            ),
+            vec![(
+                "Input 'v' is bound to both 'a' and 'b'.".to_string(),
+                vec!["The first binding is declared here.".to_string()]
+            )]
+        );
+        assert_eq!(
+            duplicate_bindings(
+                r#"
+                import { Directive, EventEmitter, Output, model } from '@angular/core';
+                @Directive({ selector: '[field]' })
+                export class Field {
+                    x = model(0);
+                    @Output() xChange = new EventEmitter<number>();
+                }
+            "#
+            ),
+            vec![(
+                "Output 'xChange' is bound to both 'x' and 'xChange'.".to_string(),
+                vec!["The first binding is declared here.".to_string()]
+            )]
+        );
+    }
+
+    #[test]
+    fn duplicate_bindings_wait_for_aliases_from_other_files() {
+        assert!(duplicate_bindings(
+            r#"
+                import { Directive, Input } from '@angular/core';
+                import { ALIAS } from './names';
+                @Directive({ selector: '[field]' })
+                export class Field {
+                    @Input() v = '';
+                    @Input(ALIAS) w = '';
+                }
+            "#
+        )
+        .is_empty());
     }
 }

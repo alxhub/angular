@@ -163,22 +163,36 @@ pub(crate) struct ScopeEntry {
 pub(crate) enum ScopeEntryRejection {
     /// The top-level list expression evaluated to a non-array value.
     NotAnArray(ResolvedValue),
-    /// A `ModuleWithProviders` whose `ngModule` could not be resolved to a reference.
-    ModuleWithProvidersWithoutModule(ResolvedValue),
+    /// An entry (or the `ngModule` of a `ModuleWithProviders`) that is not a reference: a
+    /// literal, an object literal without `ngModule`, or a value the evaluator cannot determine
+    /// statically. Full compilation (`allowUnresolvedReferences === false`) reports it as
+    /// `Value at position N ... is not a reference`.
+    NotAReference(ResolvedValue),
     /// A `ModuleWithProviders` return type missing its generic type argument (`NG6005`).
     ModuleWithProvidersMissingGeneric {
         file: FileId,
         span: Span,
         symbol_name: String,
     },
-    /// An object literal without an `ngModule` property.
-    MapWithoutModule(ResolvedValue),
 }
 
-/// Flatten an evaluated type list into [`ScopeEntry`]s. Values the evaluator could not resolve
-/// (`Dynamic`, `Incomplete`) are skipped rather than reported.
-// TODO(parity): report `Value at position N ... is not a reference` once the evaluator reaches
-// parity for the shapes ngtsc resolves.
+/// Whether `dynamic` stems from a limit of this analyzer rather than from the source: an import
+/// it could not resolve, an import cycle or the evaluation depth limit. ngtsc resolves each of
+/// these through the TypeScript program, so they are skipped rather than reported, as in
+/// [`collect_component_import_items`].
+fn is_analyzer_limitation(dynamic: &crate::evaluator::DynamicValue) -> bool {
+    matches!(
+        dynamic.root_cause().reason,
+        crate::evaluator::DynamicReason::UnresolvedImport(_)
+            | crate::evaluator::DynamicReason::ImportCycle
+            | crate::evaluator::DynamicReason::DepthLimit
+    )
+}
+
+/// Flatten an evaluated type list into [`ScopeEntry`]s, mirroring ngtsc's `resolveTypeList` in
+/// full compilation mode (`allowUnresolvedReferences === false`): a value that is not an array, or
+/// an entry that is not a reference, is rejected. Values this analyzer cannot resolve where ngtsc
+/// can (`Incomplete`, [`is_analyzer_limitation`]) are skipped.
 pub(crate) fn collect_scope_entries(
     value: &ResolvedValue,
     out: &mut Vec<Result<ScopeEntry, ScopeEntryRejection>>,
@@ -186,10 +200,11 @@ pub(crate) fn collect_scope_entries(
     match value.unwrap_named() {
         ResolvedValue::Array(items) => {
             for item in items {
-                collect_scope_entry(item, None, false, out);
+                collect_scope_entry(item, None, out);
             }
         }
-        ResolvedValue::Dynamic(_) | ResolvedValue::Incomplete(_) => {}
+        ResolvedValue::Incomplete(_) => {}
+        ResolvedValue::Dynamic(dynamic) if is_analyzer_limitation(dynamic) => {}
         _ => out.push(Err(ScopeEntryRejection::NotAnArray(value.clone()))),
     }
 }
@@ -197,16 +212,15 @@ pub(crate) fn collect_scope_entries(
 fn collect_scope_entry(
     value: &ResolvedValue,
     named: Option<Span>,
-    in_mwp: bool,
     out: &mut Vec<Result<ScopeEntry, ScopeEntryRejection>>,
 ) {
     match value {
         ResolvedValue::Named { span, value, .. } => {
-            collect_scope_entry(value, named.or(Some(*span)), in_mwp, out);
+            collect_scope_entry(value, named.or(Some(*span)), out);
         }
         ResolvedValue::Array(items) => {
             for item in items {
-                collect_scope_entry(item, None, in_mwp, out);
+                collect_scope_entry(item, None, out);
             }
         }
         ResolvedValue::Reference(reference) => out.push(Ok(ScopeEntry {
@@ -219,9 +233,19 @@ fn collect_scope_entry(
                 origin: named,
             }));
         }
+        // `resolveTypeList` unwraps `ngModule` once, then handles it like any other entry except
+        // that it does not unwrap a `ModuleWithProviders` again.
         ResolvedValue::Map(map) => match map.get("ngModule") {
-            Some(ng_module) => collect_scope_entry(ng_module, named, true, out),
-            None => out.push(Err(ScopeEntryRejection::MapWithoutModule(value.clone()))),
+            Some(ng_module)
+                if !matches!(
+                    ng_module.unwrap_named(),
+                    ResolvedValue::Map(_) | ResolvedValue::Synthetic(_)
+                ) =>
+            {
+                collect_scope_entry(ng_module, named, out);
+            }
+            Some(ng_module) => out.push(Err(ScopeEntryRejection::NotAReference(ng_module.clone()))),
+            None => out.push(Err(ScopeEntryRejection::NotAReference(value.clone()))),
         },
         ResolvedValue::Dynamic(dynamic) => {
             let root = dynamic.root_cause();
@@ -238,18 +262,12 @@ fn collect_scope_entry(
                 ));
                 return;
             }
-            if in_mwp {
-                out.push(Err(
-                    ScopeEntryRejection::ModuleWithProvidersWithoutModule(value.clone()),
-                ));
+            if !is_analyzer_limitation(dynamic) {
+                out.push(Err(ScopeEntryRejection::NotAReference(value.clone())));
             }
         }
-        _ if in_mwp => {
-            out.push(Err(
-                ScopeEntryRejection::ModuleWithProvidersWithoutModule(value.clone()),
-            ));
-        }
-        _ => {}
+        ResolvedValue::Incomplete(_) => {}
+        _ => out.push(Err(ScopeEntryRejection::NotAReference(value.clone()))),
     }
 }
 
@@ -540,8 +558,8 @@ impl<'a> ScopeEnv<'a> {
     }
 
     async fn class_info(&self, reference: &ValueReference) -> Option<ClassInfo> {
-        let syntax = self.ctx.analyze_file_syntax(reference.file).await;
-        syntax.class_index.get(&reference.name).cloned()
+        let evaluated = self.ctx.analyze_file_evaluated(reference.file).await;
+        evaluated.class_index.get(&reference.name).cloned()
     }
 }
 
@@ -650,17 +668,7 @@ impl<'a> Resolver<'a> {
                         );
                         return State::Failed;
                     }
-                    Err(
-                        ScopeEntryRejection::ModuleWithProvidersWithoutModule(rejected)
-                        | ScopeEntryRejection::MapWithoutModule(rejected),
-                    ) => {
-                        if matches!(
-                            rejected.unwrap_named(),
-                            ResolvedValue::Dynamic(_) | ResolvedValue::Incomplete(_)
-                        ) {
-                            position += 1;
-                            continue;
-                        }
+                    Err(ScopeEntryRejection::NotAReference(rejected)) => {
                         if let Some(span) = list_span {
                             diagnostics.push(NgDiagnostic::error(
                                 crate::ErrorCode::VALUE_HAS_WRONG_TYPE,
@@ -1862,5 +1870,76 @@ fn exports_resolve_to_classes(value: &ResolvedValue) -> bool {
             ..
         }) => reference.kind == DeclKind::Class && reference.member.is_none(),
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::evaluator::DynamicReason;
+
+    fn rejections(list: ResolvedValue) -> Vec<String> {
+        let mut out = Vec::new();
+        collect_scope_entries(&list, &mut out);
+        out.into_iter()
+            .map(|entry| match entry {
+                Ok(entry) => format!("ok {}", entry.reference.name),
+                Err(ScopeEntryRejection::NotAnArray(_)) => "not an array".to_string(),
+                Err(ScopeEntryRejection::NotAReference(value)) => {
+                    format!(
+                        "not a reference: {}",
+                        crate::evaluator::wrong_type_detail(&value)
+                    )
+                }
+                Err(ScopeEntryRejection::ModuleWithProvidersMissingGeneric { .. }) => {
+                    "missing generic".to_string()
+                }
+            })
+            .collect()
+    }
+
+    #[test]
+    fn non_reference_entries_are_rejected() {
+        let file = crate::query::FileIdInterner::new().intern_path("/app.ts");
+        let dynamic = |reason| ResolvedValue::dynamic(file, Span::new(0, 1), reason);
+        let mut without_module = crate::evaluator::value::ValueMap::default();
+        without_module.insert("providers".to_string(), ResolvedValue::Array(Vec::new()));
+        let mut dynamic_module = crate::evaluator::value::ValueMap::default();
+        dynamic_module.insert(
+            "ngModule".to_string(),
+            dynamic(DynamicReason::DynamicString),
+        );
+        assert_eq!(
+            rejections(ResolvedValue::Array(vec![
+                ResolvedValue::String("x".to_string()),
+                ResolvedValue::Undefined,
+                dynamic(DynamicReason::DynamicString),
+                ResolvedValue::Map(without_module),
+                ResolvedValue::Map(dynamic_module),
+            ])),
+            [
+                "not a reference: Value is of type 'string'.",
+                "not a reference: Value is of type 'undefined'.",
+                "not a reference: Value could not be determined statically.",
+                "not a reference: Value is of type '{ providers: Array }'.",
+                "not a reference: Value could not be determined statically.",
+            ]
+        );
+    }
+
+    #[test]
+    fn values_ngtsc_resolves_but_the_analyzer_cannot_are_skipped() {
+        let file = crate::query::FileIdInterner::new().intern_path("/app.ts");
+        let dynamic = |reason| ResolvedValue::dynamic(file, Span::new(0, 1), reason);
+        assert!(rejections(ResolvedValue::Array(vec![
+            dynamic(DynamicReason::ImportCycle),
+            dynamic(DynamicReason::DepthLimit),
+        ]))
+        .is_empty());
+        assert!(rejections(dynamic(DynamicReason::ImportCycle)).is_empty());
+        assert_eq!(
+            rejections(dynamic(DynamicReason::DynamicString)),
+            ["not an array"]
+        );
     }
 }
